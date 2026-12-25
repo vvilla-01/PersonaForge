@@ -91,22 +91,33 @@ class HandleTests(unittest.TestCase):
             self.assertEqual(zip_codes(city, state), ())
 
     def test_zip_matches_the_city_in_the_handle(self):
+        home = zip_codes(self.profile.city, self.profile.state)[0]
+        birth = zip_codes("Seattle", "Washington")[0]
         person = replace(self.profile, birth_city="Seattle", birth_state="Washington",
-                         birth_country="United States")
-        home, birth = zip_codes(person.city, person.state), zip_codes("Seattle", "Washington")
-        with patch.object(handles.secrets, "randbelow", return_value=74):
+                         birth_country="United States", residence_zip=home, birth_zip=birth)
+        # Deliberately pick the last available option. Choosing a new code from
+        # the city list would differ from the first codes set on this profile.
+        with (patch.object(handles.secrets, "randbelow", return_value=74),
+              patch.object(handles.secrets, "choice", side_effect=lambda values: values[-1])):
             for words in (("zoe", "from", "sea"), ("sea", "lee"), ("zal", "sea")):
-                self.assertIn(handles._suffix(person, words, 67, 1984), birth)
+                self.assertEqual(handles._suffix(person, words, 67, 1984), birth)
             for words in (("zoe", "in", "ftl"), ("ftl", "zoe"), ("zl", "ftl")):
-                self.assertIn(handles._suffix(person, words, 67, 1984), home)
-        with patch.object(handles.secrets, "choice", side_effect=lambda values: values[-1]):
-            self.assertEqual(handles._local_code(person, postal=True), birth[-1])
-            self.assertEqual(handles._local_code(self.profile, postal=True), home[-1])
+                self.assertEqual(handles._suffix(person, words, 67, 1984), home)
+            self.assertEqual(handles._local_code(person, postal=True), birth)
+            foreign = replace(self.profile, residence_zip=home, birth_zip="31000")
+            self.assertEqual(handles._local_code(foreign, postal=True), home)
+
+    def test_no_new_zip_for_an_older_or_inconsistent_profile(self):
+        for code in ("", "123", "00000", zip_codes("Seattle", "Washington")[0]):
+            with self.subTest(code=code):
+                profile = replace(self.profile, residence_zip=code)
+                self.assertEqual(handles._local_code(profile, postal=True), "")
 
     def test_no_zip_for_unavailable_or_ambiguous_location(self):
-        unknown = replace(self.profile, state="Georgia")
-        for person, tags in ((self.profile, ("zoe", "from", "bh")),
-                             (self.profile, ("ftl", "bh")), (unknown, ()),
+        local = replace(self.profile, residence_zip=zip_codes(self.profile.city, self.profile.state)[0])
+        unknown = replace(local, state="Georgia")
+        for person, tags in ((local, ("zoe", "from", "bh")),
+                             (local, ("ftl", "bh")), (unknown, ()),
                              (replace(self.profile, city=""), ()),
                              (replace(self.profile, city="", birth_city="Seattle",
                                       birth_state="Washington", birth_country="Canada"), ())):
@@ -122,6 +133,7 @@ class HandleTests(unittest.TestCase):
                           "example", "Boston", "Massachusetts")
         code = zip_codes(person.city, person.state)[0]
         self.assertTrue(code.startswith("0"))
+        person = replace(person, residence_zip=code)
         with (patch.object(handles, "_words", return_value=("anna", "reads")),
               patch.object(handles.secrets, "randbelow", side_effect=(78, 85, 1, 1)),
               patch.object(handles.secrets, "choice", side_effect=lambda values: values[0])):
@@ -182,6 +194,6 @@ class HandleTests(unittest.TestCase):
                 elif len(number) == 3:
                     self.assertEqual(number, area_code(person.city, person.state))
                 elif len(number) == 5:
-                    self.assertIn(number, zip_codes(person.city, person.state))
+                    self.assertEqual(number, person.residence_zip)
                 elif 1900 <= int(number) < 2100:
                     self.assertEqual(number, "1984")

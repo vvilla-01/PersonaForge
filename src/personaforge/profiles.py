@@ -7,6 +7,8 @@ from datetime import date
 
 from .careers import career_for, name_parts
 from .naming import name_for
+from .postal_abroad import postal_codes
+from .zip_codes import zip_codes
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -27,6 +29,8 @@ class Profile:
     suffix: str = ""
     profession: str = ""
     education: str = ""
+    residence_zip: str = ""
+    birth_zip: str = ""
 
 
 # Group nearby states so a move can stay within a region. Each city has a
@@ -250,12 +254,26 @@ def age_on(birthday: date, today: date) -> int:
     return today.year - birthday.year - ((today.month, today.day) < (birthday.month, birthday.day))
 
 
+def _postal_pair(city: str, state: str, birth_city: str, birth_state: str,
+                 birth_country: str) -> tuple[str, str]:
+    """Choose locations once. A shared hometown uses the same code in both rows."""
+    home = secrets.choice(zip_codes(city, state))
+    if birth_country == "United States":
+        if (city, state) == (birth_city, birth_state):
+            return home, home
+        codes = zip_codes(birth_city, birth_state)
+    else:
+        codes = postal_codes(birth_city, birth_state, birth_country)
+    return home, secrets.choice(codes) if codes else ""
+
+
 def make_profile(birthday: date, *, today: date | None = None) -> Profile:
     """Create a fictional US resident. Choose names by birthplace and generation."""
     gender = secrets.choice(("Woman", "Man"))
     pronouns = _pronouns(gender)
     home = secrets.choice(_US)
     birth_city, birth_state, birth_country = _origin(home)
+    residence_zip, birth_zip = _postal_pair(home[0], home[1], birth_city, birth_state, birth_country)
     first, middle, last = name_for(birth_city, birth_state, birth_country, gender, birthday.year)
     age = age_on(birthday, today or date.today())
     job = career_for(age)
@@ -266,4 +284,4 @@ def make_profile(birthday: date, *, today: date | None = None) -> Profile:
     hobbies, interests = _pastimes(job.hobbies)
     return Profile(first, middle, last, gender, home[0], home[1], birth_city, birth_state,
                    birth_country, hobbies, interests, pronouns, prefix, suffix,
-                   job.profession, education)
+                   job.profession, education, residence_zip, birth_zip)

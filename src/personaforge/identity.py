@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from .handles import username
+from .postal_abroad import is_postal_area, postal_codes
 from .profiles import make_profile
 
 # Printable precomposed Latin-1 letters. Exclude the multiplication/division
@@ -40,6 +41,8 @@ class Identity:
     suffix: str = ""
     profession: str = ""
     education: str = ""
+    residence_zip: str = ""
+    birth_zip: str = ""
 
     @property
     def full_name(self) -> str:
@@ -47,11 +50,17 @@ class Identity:
 
     @property
     def residence(self) -> str:
-        return ", ".join(filter(None, (self.city, self.state)))
+        region = " ".join(filter(None, (self.state, self.residence_zip)))
+        return ", ".join(filter(None, (self.city, region)))
 
     @property
     def birthplace(self) -> str:
-        return ", ".join(filter(None, (self.birth_city, self.birth_state, self.birth_country)))
+        code = self.birth_zip
+        place = self.birth_city, self.birth_state, self.birth_country
+        if code and is_postal_area(*place) and code in postal_codes(*place):
+            code = f"({code} area)"
+        region = " ".join(filter(None, (self.birth_state, code)))
+        return ", ".join(filter(None, (self.birth_city, region, self.birth_country)))
 
     def summary(self) -> str:
         """Explicit allowlist shared by the clipboard and KeePass notes."""
@@ -124,4 +133,5 @@ def generate(service: str = "", *, today: date | None = None) -> Identity:
                     birth_country=profile.birth_country, hobbies=profile.hobbies,
                     interests=profile.interests, gender=profile.gender, pronouns=profile.pronouns,
                     prefix=profile.prefix, suffix=profile.suffix,
-                    profession=profile.profession, education=profile.education)
+                    profession=profile.profession, education=profile.education,
+                    residence_zip=profile.residence_zip, birth_zip=profile.birth_zip)

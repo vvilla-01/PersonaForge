@@ -136,7 +136,7 @@ class VaultTests(unittest.TestCase):
 
     def test_110_gender_survives_without_inventing_pronouns(self):
         old = replace(self.item, gender="Nonbinary", pronouns="", prefix="", suffix="",
-                      profession="", education="")
+                      profession="", education="", residence_zip="", birth_zip="")
         vault = Vault.open(PASSPHRASE, create=True)
         vault.add(old)
         vault.close()
@@ -150,6 +150,7 @@ class VaultTests(unittest.TestCase):
 
     def test_111_profile_and_credentials_survive_new_save_and_export(self):
         old = replace(self.item, prefix="", suffix="", profession="", education="",
+                      residence_zip="", birth_zip="",
                       username="previous.handle", gender="Nonbinary", pronouns="they/them")
         vault = Vault.open(PASSPHRASE, create=True)
         vault.add(old)
@@ -180,9 +181,47 @@ class VaultTests(unittest.TestCase):
             self.assertEqual(entry.username, old.username)
             self.assertEqual(entry.password, old.password)
 
+    def test_113_profiles_and_independent_postal_codes(self):
+        old = replace(self.item, city="Boston", state="Massachusetts", residence_zip="",
+                      birth_city="São Paulo", birth_state="São Paulo", birth_country="Brazil",
+                      birth_zip="")
+        vault = Vault.open(PASSPHRASE, create=True)
+        vault.add(old)
+        vault.close()
+        original = self.path.read_bytes()
+        vault = Vault.open(PASSPHRASE, create=False)
+        self.assertEqual(vault.entries(), [old])
+        self.assertEqual(self.path.read_bytes(), original)
+        residence = replace(old, service="Residence only", residence_zip="02108")
+        birth = replace(old, service="Birth only", birth_zip="01310-100")
+        both = replace(residence, service="Both codes", birth_city="Montréal",
+                       birth_state="Quebec", birth_country="Canada", birth_zip="H2Y 1C6")
+        vault.add(residence)
+        vault.add(birth)
+        vault.add(both)
+        vault.close()
+
+        reopened = Vault.open(PASSPHRASE, create=False)
+        records = reopened.entries()[::-1]
+        reopened.close()
+        self.assertEqual(records, [old, residence, birth, both])
+        history = PyKeePass(self.path, password=PASSPHRASE).entries
+        expected = ({}, {"Residence postal code": "02108"}, {"Birth postal code": "01310-100"},
+                    {"Residence postal code": "02108", "Birth postal code": "H2Y 1C6"})
+        for item, saved, codes in zip(records, history, expected, strict=True):
+            exported = PyKeePass(export_entry(item, PASSPHRASE), password=PASSPHRASE)
+            for entry in (saved, exported.entries[0]):
+                properties = entry.custom_properties
+                self.assertEqual({key: properties[key] for key in properties
+                                  if key in ("Residence postal code", "Birth postal code")}, codes)
+                self.assertEqual(entry.notes, item.summary())
+                self.assertEqual(entry.username, item.username)
+                self.assertEqual(entry.password, item.password)
+
     def test_profile_properties_in_history_and_export(self):
         item = replace(self.item, city="Portland", state="Oregon", birth_city="San José",
                        birth_state="California", birth_country="United States", gender="Woman",
+                       residence_zip="97205", birth_zip="95113",
                        pronouns="she/her", prefix="Prof.", suffix="Ph.D.",
                        profession="Research & development lead", education="Doctoral degree",
                        hobbies=("Pen, ink & paper", "Baking"), interests=("Art", "Astronomy"))
@@ -200,6 +239,8 @@ class VaultTests(unittest.TestCase):
                               item.service, item.username, item.password, PASSPHRASE):
                     self.assertNotIn(value, path.name)
                     self.assertNotIn(value.encode(), data)
+                for code in (item.residence_zip, item.birth_zip):
+                    self.assertNotIn(code.encode(), data)
                 db = PyKeePass(path, password=PASSPHRASE)
                 self.assertEqual(len(db.entries), 1)
                 entry = db.entries[0]
@@ -213,6 +254,8 @@ class VaultTests(unittest.TestCase):
                     "Birth city": "San José",
                     "Birth state": "California",
                     "Birth country": "United States",
+                    "Residence postal code": "97205",
+                    "Birth postal code": "95113",
                     "Gender": "Woman",
                     "Pronouns": "she/her",
                     "Prefix": "Prof.",
@@ -332,6 +375,8 @@ class VaultTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("keepassxc-cli"), "optional KeePassXC CLI")
     def test_keepassxc_interoperability(self):
         item = replace(self.item, service="Test account", birth_city="Montréal",
+                       birth_state="Quebec", birth_country="Canada", birth_zip="H2Y 1C6",
+                       city="Boston", state="Massachusetts", residence_zip="02108",
                        prefix="Mr.", suffix="Jr.", profession="Tour guide",
                        education="Bachelor’s degree",
                        hobbies=("Aquariums", "Drawing"), gender="Man", pronouns="he/him")
@@ -340,14 +385,15 @@ class VaultTests(unittest.TestCase):
         vault.close()
         expected = (item.username, item.password, item.summary(), item.birth_city,
                     *item.hobbies, item.gender, item.pronouns, item.prefix, item.suffix,
-                    item.profession, item.education)
+                    item.profession, item.education, item.residence_zip, item.birth_zip)
         for path in (self.path, export_entry(item, PASSPHRASE)):
             with self.subTest(path=path.name):
                 result = subprocess.run(
                     ["keepassxc-cli", "show", "-q", "-s", "-a", "UserName", "-a", "Password",
                      "-a", "Notes", "-a", "Birth city", "-a", "Hobbies", "-a", "Gender",
                      "-a", "Pronouns", "-a", "Prefix", "-a", "Suffix", "-a", "Profession",
-                     "-a", "Education", path, item.service],
+                     "-a", "Education", "-a", "Residence postal code", "-a", "Birth postal code",
+                     path, item.service],
                     input=PASSPHRASE + "\n", capture_output=True, text=True, timeout=30, check=True,
                 )
                 self.assertEqual(result.stdout.strip(), "\n".join(expected))

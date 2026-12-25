@@ -1,6 +1,6 @@
 # Build PersonaForge
 
-[Signed release and verification](https://github.com/vvilla-01/PersonaForge/releases/tag/v1.1.3)
+[Signed release and verification](https://github.com/vvilla-01/PersonaForge/releases/tag/v1.1.4)
 
 Build and test as a regular user from the directory containing the Makefile.
 
@@ -8,7 +8,7 @@ Build and test as a regular user from the directory containing the Makefile.
 sudo dnf install rpm-build redhat-rpm-config gcc make libselinux-devel libseccomp-devel checkpolicy policycoreutils desktop-file-utils python3-pykeepass python3-gobject python3-cairo gtk4 libadwaita
 top="$PWD/rpmbuild"
 mkdir -p "$top/SOURCES"
-tar --transform='s,^,personaforge-1.1.3/,' -czf "$top/SOURCES/personaforge-1.1.3.tar.gz" README.md Makefile launcher.c plasma.c packaging personaforge resources selinux tests -C "$(test -f LICENSE && echo . || echo ..)" LICENSE
+tar --transform='s,^,personaforge-1.1.4/,' -czf "$top/SOURCES/personaforge-1.1.4.tar.gz" README.md Makefile launcher.c plasma.c packaging personaforge resources selinux tests -C "$(test -f LICENSE && echo . || echo ..)" LICENSE
 rpmbuild --define "_topdir $top" -bb packaging/personaforge.spec
 ```
 
@@ -51,8 +51,15 @@ The `personaforge/names_*.py` modules include source links for the individual re
 
 Career and education combinations draw on [BLS training assignments](https://www.bls.gov/emp/tables/education-and-training-by-occupation.htm). Some hobbies are chosen to relate to the profession. The program generates fictional combinations. It cannot verify credentials or the availability of usernames.
 
-## Location hints in usernames
+## Postal codes
 
-Some suggestions end in a three-digit area code or a five-digit ZIP code from the fictional U.S. residence or birthplace. A place named in the username limits the choice to that location. ZIP codes retain leading zeros. Each city has a small local list of examples, with no street addresses or runtime lookups. See `personaforge/zip_codes.py` for the data sources.
+Each new profile chooses a postal code for its U.S. residence and a local code or area for its birthplace. If both locations are the same city and state, they share one ZIP. The two values appear with the locations in the window, identity copy and KeePass notes. Saved and exported entries also have separate postal fields. Older records keep their previous details. The app does not infer a location from a username.
 
-Use the refresh button next to the username to change it without changing the rest of the draft. Existing usernames are preserved. Passwords are generated independently.
+Some suggestions end in a three-digit area code or a five-digit ZIP from the fictional U.S. residence or birthplace. If the suggestion names a location, any ZIP comes from that location. Refreshing a username keeps the profile's codes, including leading zeros. Passwords are generated independently. No location services, street addresses or network requests are involved.
+
+### Coverage and sources
+
+- **United States.** All 187 supported cities use a local table with no fixed limit per city. The selection combines [HUD–USPS ZIP and county data](https://www.huduser.gov/portal/datasets/usps_crosswalk.html), [USPS delivery classes](https://postalpro.usps.com/ZIP_Locale_Detail), [Geocorr 2022](https://mcdc.missouri.edu/applications/geocorr2022.html) and [Census housing and group quarters estimates](https://www.census.gov/programs-surveys/acs/data/summary-file.html). It includes preferred mailing cities and populated municipal overlaps. A shared ZIP can have a different preferred mailing city. PO-box-only and unique codes are excluded. The snapshot can miss recent changes and areas without confirmed residents. See [the table](personaforge/zip_codes.py) for the selection rules.
+- **International birthplaces.** Thirteen cities use full postal codes. In Canada, the United Kingdom and Brazil, eight cities use forward sortation areas, postcode sectors or CEP sectors. These appear with the label “area”. Neither a code nor an area establishes a deliverable address. The [international table](personaforge/postal_abroad.py) gives sources and geographic limits.
+- **Data credits.** Postal values for Canada, Colombia, Mexico and Spain were selected and deduplicated from [GeoNames](https://download.geonames.org/export/zip/). Melbourne values were extracted from [City of Melbourne, Postcodes](https://data.melbourne.vic.gov.au/explore/dataset/postcodes/). Both are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Sydney uses [NSW Electoral Commission council data](https://elections.nsw.gov.au/elections/find-my-electorate/councils/sydney). French commune codes come from [La Poste, Base officielle des codes postaux](https://www.data.gouv.fr/datasets/base-officielle-des-codes-postaux), Licence Ouverte 2.0. Brazilian sectors use [Correios](https://www.correios.com.br/enviar/precisa-de-ajuda/tudo-sobre-cep). Philippine ZIPs use [PHLPost](https://phlpost.gov.ph/zip-code-locator/) and local references.
+- **UK postcode sectors.** Aggregated from the [November 2026 ONS Postcode Directory](https://www.arcgis.com/home/item.html?id=bc14339a136b40c99684a9f9e19c019c). Source: Office for National Statistics licensed under the [Open Government Licence v.3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). Contains OS data © Crown copyright and database right 2026. Contains Royal Mail data © Royal Mail copyright and database right 2026.

@@ -136,6 +136,28 @@ class LifetimeTests(unittest.TestCase):
         self.assertEqual([k.get_text() for k, _ in w.fields if k.get_visible()],
                          ["Lives in", "Born in", "Hobbies", "Interests"])
 
+    def test_postal_codes_stay_visible_after_refresh_and_copy(self):
+        w = self.window
+        item = app.replace(w.current, service="Books", username="page_reader02116",
+                           city="Boston", state="Massachusetts", residence_zip="02116",
+                           birth_city="Seattle", birth_state="Washington",
+                           birth_country="United States", birth_zip="98103")
+        w._show(item)
+        expected = ["Boston, Massachusetts 02116", "Seattle, Washington 98103, United States"]
+        self.assertEqual([v.get_text() for _, v in w.fields[:2]], expected)
+        with patch.object(app, "new_username", return_value="page_reader98103"):
+            w._refresh("username")
+        self.assertEqual(w.current, app.replace(item, username="page_reader98103"))
+        self.assertEqual([v.get_text() for _, v in w.fields[:2]], expected)
+        with patch.object(w.clip, "copy", return_value=True) as copied:
+            w._copy("Identity")
+            for value in [*expected, w.current.username]:
+                self.assertIn(value, copied.call_args.args[0])
+            self.assertNotIn(item.password, copied.call_args.args[0])
+        w._show(app.replace(item, residence_zip="", birth_zip=""))
+        self.assertEqual([v.get_text() for _, v in w.fields[:2]],
+                         ["Boston, Massachusetts", "Seattle, Washington, United States"])
+
     def test_draft_name_menu(self):
         w = self.window
         before = app.replace(w.current, gender="Woman", profession="Pediatrician",

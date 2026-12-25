@@ -36,6 +36,9 @@ _PROFILE_FIELDS = {
     "pronouns": "Pronouns",
     "profession": "Profession",
     "education": "Education",
+    # Keep postal codes as text, including leading zeros and local separators.
+    "residence_zip": "Residence postal code",
+    "birth_zip": "Birth postal code",
 }
 _PROFILE_LISTS = {"hobbies": "Hobbies", "interests": "Interests"}
 

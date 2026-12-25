@@ -178,9 +178,9 @@ def _number(year: int, draw: int) -> str:
 def _local_code(p: Profile | Identity, tags: tuple[str, ...] = (), *, postal: bool = False) -> str:
     home = (p.city, p.state)
     birth = (p.birth_city, p.birth_state)
-    places = [home]
+    places = {home: p.residence_zip}
     if p.birth_country == "United States" and birth != home:
-        places.append(birth)
+        places[birth] = p.birth_zip
     if tags:
         # A name or initials can also spell a place token. Do not silently
         # attach a home code to a foreign or ambiguous birthplace tag.
@@ -188,11 +188,13 @@ def _local_code(p: Profile | Identity, tags: tuple[str, ...] = (), *, postal: bo
                    if place[0] and place_token(place[0]) in tags}
         if len(matches) != 1:
             return ""
-        places = [place for place in places if place in matches]
-    # Choose the city first so larger ZIP lists don't bias the location.
+        places = {place: code for place, code in places.items() if place in matches}
     if postal:
-        groups = [codes for place in places if (codes := zip_codes(*place))]
-        return secrets.choice(secrets.choice(groups)) if groups else ""
+        # Reroll the username, never the displayed ZIP. Older accounts may
+        # have no ZIP. Don't infer one from their previous username.
+        codes = [code for place, code in places.items()
+                 if code and code in zip_codes(*place)]
+        return secrets.choice(codes) if codes else ""
     codes = [code for place in places if (code := area_code(*place))]
     return secrets.choice(codes) if codes else ""
 
