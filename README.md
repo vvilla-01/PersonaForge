@@ -12,6 +12,6 @@
   <br><br>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/example-dark.webp">
-    <img alt="PersonaForge showing a fictional profile, generated username and masked password" src=".github/example-light.webp" width="808">
+    <img alt="PersonaForge showing a fictional profile, generated username and masked password" src=".github/example-light.webp" width="520">
   </picture>
 </p>
