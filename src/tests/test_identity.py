@@ -3,7 +3,7 @@ import unittest
 from datetime import date
 from unittest.mock import patch
 
-from personaforge import handles, identity
+from personaforge import careers, handles, identity
 
 
 def age(born, today):
@@ -24,7 +24,36 @@ class IdentityTests(unittest.TestCase):
             "Username — bluemoon123456",
         ])
         self.assertNotIn(entry.password, repr(entry))
-        self.assertNotIn("Service", identity.generate().summary())
+        self.assertNotIn("Service — ", identity.generate().summary())
+
+    def test_summary_preserves_full_name_and_keeps_credentials_separate(self):
+        entry = identity.Identity(
+            "Book club", "Rafael", "Andrés", "García Pérez", date(1983, 5, 6),
+            "rafael_reads206", "never-on-this-clipboard",
+            city="Seattle", state="Washington", birth_city="San Antonio",
+            birth_state="Texas", birth_country="United States", gender="Man", pronouns="he/him",
+            prefix="Dr.", suffix="III", profession="University professor",
+            education="Ph.D. in history", hobbies=("Reading", "Cycling"),
+            interests=("Poetry", "Sports history"),
+        )
+        self.assertEqual(entry.full_name, "Dr. Rafael Andrés García Pérez III")
+        self.assertEqual(entry.summary().splitlines(), [
+            "Service — Book club",
+            "Name — Dr. Rafael Andrés García Pérez III",
+            "Birthday — 1983-05-06",
+            "Gender — Man",
+            "Pronouns — he/him",
+            "Residence — Seattle, Washington",
+            "Birthplace — San Antonio, Texas, United States",
+            "Profession — University professor",
+            "Education — Ph.D. in history",
+            "Hobbies — Reading, Cycling",
+            "Interests — Poetry, Sports history",
+            "Username — rafael_reads206",
+        ])
+        self.assertNotIn("Ph.D.", entry.full_name)
+        self.assertNotIn(entry.password, entry.summary())
+        self.assertNotIn(entry.password, repr(entry))
 
     def test_service(self):
         self.assertEqual(identity.clean_service("   "), "")
@@ -50,6 +79,16 @@ class IdentityTests(unittest.TestCase):
                     self.assertEqual(identity._birthday(today), oldest)
                 self.assertEqual(age(oldest, today), 65)
                 self.assertEqual(age(youngest, today), 21)
+
+    def test_profile_uses_the_same_date_as_the_birthday_draw(self):
+        today = date(2026, 2, 28)
+        birthday = date(2004, 2, 29)
+        with (patch.object(identity, "_birthday", return_value=birthday) as draw,
+              patch.object(identity, "make_profile", wraps=identity.make_profile) as profile):
+            entry = identity.generate(today=today)
+            draw.assert_called_once_with(today)
+            profile.assert_called_once_with(birthday, today=today)
+            self.assertEqual(entry.birthday, birthday)
 
     def test_password_rejects_missing_classes(self):
         valid = "aB3!éÜ" + "x" * 26
@@ -94,16 +133,34 @@ class IdentityTests(unittest.TestCase):
 
     def test_generated_fields(self):
         today = date(2026, 12, 25)
+        paths = {(role.profession, education): role.minimum_age
+                 for role in careers._CAREERS for education in role.education}
         for _ in range(500):
             entry = identity.generate("  Library  ", today=today)
             self.assertEqual(entry.service, "Library")
-            self.assertEqual(len(entry.full_name.split()), 3)
+            self.assertTrue(entry.first and entry.middle and entry.last)
+            expected_name = f"{entry.prefix} {entry.first} {entry.middle} {entry.last}"
+            if entry.suffix:
+                expected_name += f" {entry.suffix}"
+            self.assertEqual(entry.full_name, expected_name)
             self.assertNotEqual(entry.first, entry.middle)
-            self.assertIn(age(entry.birthday, today), range(21, 66))
+            years = age(entry.birthday, today)
+            self.assertIn(years, range(21, 66))
+            self.assertIn(entry.gender, ("Woman", "Man"))
+            self.assertGreaterEqual(years, paths[entry.profession, entry.education])
+            self.assertIn(entry.prefix, careers.prefixes(
+                entry.gender, entry.profession, entry.education
+            ))
+            self.assertIn(entry.suffix, ("", *careers.SUFFIXES))
+            if years < 45:
+                self.assertNotEqual(entry.suffix, "Sr.")
+            if entry.suffix:
+                self.assertIn(entry.birth_country, ("United States", "Canada", "Philippines"))
             self.assertRegex(entry.username, r"^[A-Za-z][A-Za-z0-9]*(?:[._][A-Za-z0-9]+)*$")
             self.assertIn(len(entry.username), range(9, 21))
-            for value in (entry.gender, entry.pronouns, entry.residence, entry.birthplace, *entry.hobbies,
-                          *entry.interests, entry.username):
+            for value in (entry.full_name, entry.gender, entry.pronouns, entry.residence,
+                          entry.birthplace, entry.profession, entry.education,
+                          *entry.hobbies, *entry.interests, entry.username):
                 self.assertTrue(value)
                 self.assertIn(value, entry.summary())
             password = entry.password

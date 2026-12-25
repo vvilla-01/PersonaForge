@@ -15,8 +15,9 @@ gi.require_version("Graphene", "1.0")
 gi.require_foreign("cairo")
 from gi.repository import Adw, Gdk, GLib, Graphene, Gtk, Pango
 
+from .careers import SUFFIXES, prefixes
 from .identity import clean_service, generate, new_password, new_username
-from .profiles import PRONOUNS
+from .profiles import PRONOUNS, age_on
 from .theme import follow_desktop
 from .vault import Vault, VaultError, export_entry
 
@@ -163,7 +164,7 @@ def draw_fingerprint(cr, width, height, dark):
 
 class Window(Adw.Window):
     def __init__(self, loop):
-        super().__init__(title="PersonaForge", default_width=568, default_height=612,
+        super().__init__(title="PersonaForge", default_width=568, default_height=652,
                          resizable=False)
         manager = Adw.StyleManager.get_default()
         self._appearance(manager)
@@ -232,6 +233,11 @@ class Window(Adw.Window):
         service = box(self.service, self.new_button, gap=10)
         self.initials = Gtk.Label(css_classes=["monogram"], valign=CENTER)
         self.full_name = label("", "name", wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR)
+        self.name_menu = Gtk.MenuButton(icon_name="document-edit-symbolic", has_frame=False,
+                                        valign=CENTER, css_classes=["pronouns"],
+                                        tooltip_text="Choose a name prefix or suffix")
+        self.name_menu.set_popover(Gtk.Popover())
+        name = box(self.full_name, self.name_menu, gap=5)
         self.birthday = label("", "birth", wrap=True)
         self.pronouns = Gtk.MenuButton(has_frame=False, always_show_arrow=True,
                                        valign=CENTER, css_classes=["pronouns"],
@@ -246,12 +252,13 @@ class Window(Adw.Window):
         subtitle = box(self.birthday, self.pronoun_sep, self.pronouns, self.saved_pronouns,
                        gap=6)
         band = ProfileBand(css_classes=["profile"], overflow=Gtk.Overflow.HIDDEN)
-        band.append(box(self.initials, box(self.full_name, subtitle, vertical=True, hexpand=True,
+        band.append(box(self.initials, box(name, subtitle, vertical=True, hexpand=True,
                                            gap=2, valign=CENTER), gap=14, hexpand=True,
                         css_classes=["profile-text"]))
-        self.details = Gtk.Grid(row_spacing=10, column_spacing=22, css_classes=["details"])
+        self.details = Gtk.Grid(row_spacing=8, column_spacing=22, css_classes=["details"])
         self.fields = []
-        for i, title in enumerate(("Lives in", "Born in", "Hobbies", "Interests")):
+        for i, title in enumerate(("Lives in", "Born in", "Profession", "Education",
+                                   "Hobbies", "Interests")):
             key = label(title, "descriptor", valign=Gtk.Align.START)
             value = label("", "detail-value", hexpand=True, wrap=True,
                           wrap_mode=Pango.WrapMode.WORD_CHAR)
@@ -318,16 +325,14 @@ class Window(Adw.Window):
         self._hide_password()
         self.service.set_text(item.service)
         self.initials.set_text(item.first[0] + item.last[0])
-        self.full_name.set_text(item.full_name)
-        self.full_name.set_tooltip_text(item.full_name)
-        today, day = date.today(), item.birthday
-        age = today.year - day.year - ((today.month, today.day) < (day.month, day.day))
-        subtitle = f"{day:%b} {day.day}, {day.year}  ·  Age {age}"
+        self._display_name()
+        day = item.birthday
+        subtitle = f"{day:%b} {day.day}, {day.year}  ·  Age {age_on(day, date.today())}"
         if item.gender:
             subtitle += f"  ·  {item.gender}"
         self.birthday.set_text(subtitle)
-        details = (item.residence, item.birthplace, ", ".join(item.hobbies),
-                   ", ".join(item.interests))
+        details = (item.residence, item.birthplace, item.profession, item.education,
+                   ", ".join(item.hobbies), ", ".join(item.interests))
         for (key, value), text in zip(self.fields, details, strict=True):
             key.set_visible(bool(text))
             value.set_visible(bool(text))
@@ -335,6 +340,44 @@ class Window(Adw.Window):
         self.details.set_visible(any(details))
         self.username.set_text(item.username)
         self._back()
+
+    def _display_name(self):
+        self.full_name.set_text(self.current.full_name)
+        self.full_name.set_tooltip_text(self.current.full_name)
+
+    def _name_choices(self):
+        item = self.current
+        age = age_on(item.birthday, date.today())
+        return {
+            "prefix": ("", *prefixes(item.gender, item.profession, item.education)),
+            "suffix": ("", *(s for s in SUFFIXES if s != "Sr." or age >= 45)),
+        }
+
+    def _name_options(self):
+        options = box(vertical=True, gap=6)
+        for field, values in self._name_choices().items():
+            options.append(label(field.capitalize(), "caption-heading"))
+            row = box(homogeneous=True, css_classes=["linked"])
+            for value in values:
+                choice = Gtk.ToggleButton(label=value or "None")
+                if row.get_first_child():
+                    choice.set_group(row.get_first_child())
+                choice.set_active(value == getattr(self.current, field))
+                # The signal carries only a field and its public choice.
+                choice.connect("toggled", self._set_name_part, field, value)
+                row.append(choice)
+            options.append(row)
+        return options
+
+    def _set_name_part(self, choice, field, value):
+        if (not choice.get_active() or self.busy or not self.service.get_editable()
+                or value not in self._name_choices().get(field, ())):
+            return
+        if value != getattr(self.current, field):
+            self._hide_password()
+            self._clear_clipboard()
+            self.current = replace(self.current, **{field: value})
+            self._display_name()
 
     def _set_pronouns(self, choice):
         self.pronouns.popdown()
@@ -350,6 +393,9 @@ class Window(Adw.Window):
         self.pages.set_visible_child_name("identity")
         self.rows.remove_all()
         saved = self.vault is not None and self.current in self.vault.entries()
+        self.name_menu.popdown()
+        self.name_menu.set_visible(not saved)
+        self.name_menu.get_popover().set_child(None if saved else self._name_options())
         pronouns = self.current.pronouns
         self.pronouns.popdown()
         self.pronoun_sep.set_visible(bool(pronouns))

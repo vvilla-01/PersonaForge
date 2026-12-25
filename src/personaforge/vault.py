@@ -23,8 +23,10 @@ _MAX_BYTES = 16 * 1024 * 1024
 # KDBX stores memory in bytes. RFC 9106 section 7.4, second recommendation.
 _KDF = {"$UUID": kdf_uuids["argon2id"], "M": 64 * 1024**2, "I": 3, "P": 4, "V": 19}
 
-# Keep optional fields absent on records created before profiles were added.
+# Store only supplied properties. Never invent details for older profiles.
 _PROFILE_FIELDS = {
+    "prefix": "Prefix",
+    "suffix": "Suffix",
     "city": "City",
     "state": "State",
     "birth_city": "Birth city",
@@ -32,6 +34,8 @@ _PROFILE_FIELDS = {
     "birth_country": "Birth country",
     "gender": "Gender",
     "pronouns": "Pronouns",
+    "profession": "Profession",
+    "education": "Education",
 }
 _PROFILE_LISTS = {"hobbies": "Hobbies", "interests": "Interests"}
 

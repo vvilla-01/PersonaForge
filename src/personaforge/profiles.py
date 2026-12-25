@@ -5,6 +5,9 @@ import unicodedata
 from dataclasses import dataclass
 from datetime import date
 
+from .careers import career_for, name_parts
+from .naming import name_for
+
 
 @dataclass(frozen=True, slots=True, repr=False)
 class Profile:
@@ -20,6 +23,10 @@ class Profile:
     hobbies: tuple[str, ...]
     interests: tuple[str, ...]
     pronouns: str = ""
+    prefix: str = ""
+    suffix: str = ""
+    profession: str = ""
+    education: str = ""
 
 
 # Group nearby states so a move can stay within a region. Each city has a
@@ -131,141 +138,32 @@ def place_token(city: str) -> str:
     return token if 2 <= len(token) <= 12 else "town"
 
 
-# Each row contains first-name choices and compatible middle-name choices.
-# These are writing styles for fictional names, independent of the person's
-# current city, activities, or interests.
-@dataclass(frozen=True, slots=True)
-class _Names:
-    woman: tuple[str, str]
-    man: tuple[str, str]
-    neutral: tuple[str, str]
-    family: str
-
-
-_ENGLISH = _Names(
-    ("Abigail Adriana Alicia Amanda Amelia Amy Angela Anna Audrey Bethany Caroline Cecilia "
-     "Charlotte Christine Claire Clara Danielle Diana Eleanor Elena Elizabeth Emily Erica Eva "
-     "Evelyn Fiona Gabrielle Grace Hannah Heather Holly Irene Isabel Jacqueline Jasmine Joanna "
-     "Julia Katherine Kelly Laura Leah Lisa Lydia Margaret Maria Maya Michelle Nadia Natalie "
-     "Nicole Nina Olivia Rachel Rebecca Rosemary Ruth Samantha Sara Serena Sophia Victoria Zoe",
-     "Anne Beth Brooke Camille Catherine Claire Dawn Elise Evelyn Faith Grace Helen Hope Ivy "
-     "Jane Jean Joy June Louise Lynn Mae Marie Noelle Paige Patricia Pearl Renee Rose Simone"),
-    ("Aaron Adam Adrian Alexander Andrew Anthony Benjamin Caleb Cameron Charles Christian Christopher "
-     "Daniel David Dominic Edward Elijah Eric Ethan Evan Francis Gabriel George Henry Ian Isaac "
-     "Jack Jacob James Jason John Jonathan Joseph Joshua Justin Kevin Lawrence Lucas Marcus Martin "
-     "Matthew Michael Nathan Nicholas Noah Patrick Paul Peter Philip Richard Robert Samuel Scott "
-     "Sean Simon Stephen Thomas Victor Vincent Walter Wesley William Zachary",
-     "Alan Alexander Andrew Anthony Blake Charles Christopher David Dean Edward Elliott Francis "
-     "George Grant Henry James Joseph Jude Lee Louis Mark Michael Paul Peter Ray Scott Thomas Wayne"),
-    ("Avery Alex Bailey Cameron Casey Charlie Dakota Drew Eden Ellis Emerson Jamie Jesse Jordan "
-     "Jules Kai Kendall Logan Morgan Parker Peyton Quinn Reese Riley Robin Rowan Sam Taylor Terry",
-     "Ash Avery Blake Cameron Dale Elliott Finley Gray Harper Jordan Jude Lee Logan Morgan Quinn "
-     "Reese Riley Robin River Sage Taylor Whitney"),
-    "Adams Allen Anderson Armstrong Bailey Baker Banks Barnes Bell Bennett Brooks Brown Bryant "
-    "Campbell Carter Chan Chen Clark Cole Collins Cook Cooper Crawford Cruz Davis Diaz Edwards "
-    "Ellis Evans Fisher Flores Ford Foster Fox Freeman Garcia Gilbert Gonzalez Gordon Graham "
-    "Grant Green Hall Harris Hayes Henderson Hill Hoffman Howard Hughes Hunt Jackson James Jenkins "
-    "Johnson Jones Kelly Kim King Lee Lewis Lin Lopez Martin Martinez Mason Miller Mitchell Moore "
-    "Morales Morris Murphy Nelson Nguyen Ortiz Owens Park Parker Patel Perry Phillips Powell Price "
-    "Ramirez Reed Reyes Rivera Roberts Robinson Rodriguez Rogers Ross Russell Scott Shah Simmons "
-    "Singh Smith Stewart Stone Taylor Thomas Thompson Torres Tran Turner Walker Ward Washington "
-    "Watson White Williams Wilson Wong Wood Wright Young",
-)
-# Broad, overlapping cohorts supplement the all-ages pool above.
-_BY_DECADE = {
-    1960: ("Barbara Brenda Carol Cheryl Cynthia Deborah Donna Janet Karen Kathleen Kimberly "
-           "Linda Lisa Lori Mary Nancy Pamela Sandra Sharon Susan Teresa",
-           "Brian Bruce Carl Craig David Dennis Donald Douglas Gary Gregory Jeffrey Kenneth "
-           "Keith Kevin Mark Michael Paul Robert Ronald Steven Timothy"),
-    1970: ("Amy Angela Carrie Christine Cynthia Dawn Heather Jennifer Jessica Julie Kimberly "
-           "Lisa Melissa Michelle Nicole Patricia Rebecca Shannon Stephanie Tracy",
-           "Brian Christopher Daniel Eric Jason Jeffrey Jeremy John Joseph Kevin Mark Matthew "
-           "Michael Richard Robert Scott Shawn Steven Timothy William"),
-    1980: ("Amanda Amber Ashley Brittany Christina Crystal Danielle Elizabeth Emily Heather "
-           "Jennifer Jessica Katherine Lauren Megan Melissa Nicole Rachel Sarah Stephanie",
-           "Adam Andrew Brandon Brian Christopher Daniel David James Jason Joshua Justin Kyle "
-           "Matthew Michael Nicholas Ryan Samuel Thomas Tyler Zachary"),
-    1990: ("Alexandra Allison Amanda Amber Ashley Brianna Brittany Courtney Danielle Emily "
-           "Hannah Jasmine Jessica Kayla Lauren Madison Megan Nicole Samantha Taylor",
-           "Alexander Austin Brandon Cameron Cody Daniel Dylan Jacob Jordan Joshua Justin "
-           "Matthew Michael Nathan Nicholas Ryan Tyler Zachary"),
-    2000: ("Abigail Alyssa Ava Chloe Elizabeth Ella Emily Emma Grace Hailey Hannah Isabella "
-           "Kayla Lily Madison Natalie Olivia Samantha Sarah Sophia Sydney",
-           "Aiden Andrew Benjamin Caleb Dylan Elijah Ethan Gabriel Isaac Jacob Jayden Joshua "
-           "Logan Lucas Mason Matthew Michael Nathan Noah Ryan Samuel"),
-}
-_SPANISH = _Names(
-    ("Adriana Alejandra Ana Beatriz Camila Carolina Cecilia Claudia Daniela Diana Elena Fernanda "
-     "Gabriela Isabel Laura Lucía María Natalia Paula Rosa Sofía Valeria Verónica",
-     "Alejandra Andrea Beatriz Carolina Cristina Elena Isabel Lucía María Patricia Sofía Victoria"),
-    ("Alejandro Andrés Antonio Carlos Daniel David Diego Eduardo Fernando Francisco Gabriel Javier "
-     "Jesús Jorge José Juan Luis Manuel Marco Miguel Pablo Pedro Rafael Ricardo Santiago Víctor",
-     "Alberto Alejandro Andrés Antonio Daniel Eduardo Enrique Javier José Luis Manuel Miguel Rafael"),
-    ("Alex Andrea Ángel Ariel Cruz Dani Gael Noa Pau René Sol", "Ariel Cruz José María Paz René Sol"),
-    "Aguilar Álvarez Arias Cabrera Castro Contreras Cortés Cruz Delgado Díaz Estrada Fernández "
-    "Flores Fuentes García Gómez González Gutiérrez Hernández Herrera León López Luna Martínez "
-    "Mendoza Morales Moreno Navarro Ortega Ortiz Pérez Ramírez Ramos Reyes Rivera Rodríguez "
-    "Romero Ruiz Santos Serrano Soto Torres Vargas Vega",
-)
-_FRENCH = _Names(
-    ("Alice Amélie Anne Audrey Camille Caroline Catherine Cécile Charlotte Claire Élodie Émilie "
-     "Florence Isabelle Julie Léa Louise Manon Marie Nathalie Sophie Valérie",
-     "Anne Camille Catherine Claire Élise Hélène Jeanne Louise Marie Rose Simone Sophie"),
-    ("Adrien Alexandre Antoine Christophe Daniel David Éric Étienne François Gabriel Hugo Jean "
-     "Julien Laurent Louis Luc Marc Mathieu Michel Nicolas Olivier Pascal Philippe Thomas",
-     "André Antoine Charles François Henri Jacques Jean Louis Michel Paul Pierre René"),
-    ("Alex Alix Camille Charlie Claude Dominique Morgan Noa Sacha", "Alix Camille Claude Dominique"),
-    "Bernard Bouchard Caron Clément Dubois Dumont Dupont Fortin Gagnon Girard Lambert Laurent "
-    "Lefebvre Leroy Martin Mercier Moreau Morin Pelletier Petit Richard Robert Roy Simon Tremblay",
-)
-_PORTUGUESE = _Names(
-    ("Adriana Aline Ana Beatriz Bianca Camila Carolina Fernanda Gabriela Helena Isabel Júlia "
-     "Laura Letícia Luana Mariana Paula Renata Roberta Vanessa",
-     "Alice Beatriz Carolina Cristina Helena Isabel Luísa Maria Regina Vitória"),
-    ("André Antônio Bruno Carlos Daniel Diego Eduardo Felipe Fernando Gabriel Guilherme João "
-     "José Lucas Luiz Marcos Mateus Paulo Rafael Ricardo Rodrigo Thiago",
-     "Augusto Antônio Carlos César Eduardo Henrique José Luiz Miguel Paulo Roberto"),
-    ("Alex Ariel Dominique Gabriel Isa Luca Mika Rafa", "Ariel Cruz Gabriel José Luz Maria"),
-    "Almeida Alves Barbosa Carvalho Costa Dias Ferreira Gomes Lima Lopes Machado Martins Mendes "
-    "Monteiro Oliveira Pereira Ribeiro Rocha Rodrigues Santos Silva Soares Souza Teixeira",
-)
-_FILIPINO = _Names(
-    ("Angela Anna Camille Christine Claire Diana Grace Janine Joanna Joy Karen Katrina Liza "
-     "Maria Mariel Mary Nicole Patricia Rachel Rose Theresa",
-     "Anne Claire Grace Jane Joy Louise Mae Marie Pearl Rose"),
-    ("Adrian Angelo Anthony Carlo Christian Daniel Francis Gabriel James Jason John Jose Joshua "
-     "Mark Michael Miguel Noel Patrick Paul Rafael Ramon Ryan Stephen Vincent",
-     "Anthony Carlo Daniel David Francis James Joseph Luis Manuel Miguel Paul Vincent"),
-    ("Alex Angel Ariel Chris Dani Francis Jamie Jessie Kai Sam", "Alex Angel Ariel Lee Rae Sam"),
-    "Aguilar Aquino Bautista Castillo Cruz Domingo Enriquez Flores Garcia Gonzales Gutierrez "
-    "Hernandez Lim Mendoza Mercado Navarro Perez Ramos Reyes Rivera Rosario Santos Tan Torres",
-)
 _ABROAD = (
-    ("Toronto", "Ontario", "Canada", _ENGLISH),
-    ("Vancouver", "British Columbia", "Canada", _ENGLISH),
-    ("Calgary", "Alberta", "Canada", _ENGLISH),
-    ("Montréal", "Quebec", "Canada", _FRENCH),
-    ("London", "England", "United Kingdom", _ENGLISH),
-    ("Glasgow", "Scotland", "United Kingdom", _ENGLISH),
-    ("Sydney", "New South Wales", "Australia", _ENGLISH),
-    ("Melbourne", "Victoria", "Australia", _ENGLISH),
-    ("Guadalajara", "Jalisco", "Mexico", _SPANISH),
-    ("Puebla", "Puebla", "Mexico", _SPANISH),
-    ("Monterrey", "Nuevo León", "Mexico", _SPANISH),
-    ("Tijuana", "Baja California", "Mexico", _SPANISH),
-    ("Medellín", "Antioquia", "Colombia", _SPANISH),
-    ("Cali", "Valle del Cauca", "Colombia", _SPANISH),
-    ("Seville", "Andalusia", "Spain", _SPANISH),
-    ("São Paulo", "São Paulo", "Brazil", _PORTUGUESE),
-    ("Belo Horizonte", "Minas Gerais", "Brazil", _PORTUGUESE),
-    ("Lyon", "Auvergne-Rhône-Alpes", "France", _FRENCH),
-    ("Nantes", "Pays de la Loire", "France", _FRENCH),
-    ("Manila", "Metro Manila", "Philippines", _FILIPINO),
-    ("Cebu City", "Central Visayas", "Philippines", _FILIPINO),
+    ("Toronto", "Ontario", "Canada"),
+    ("Vancouver", "British Columbia", "Canada"),
+    ("Calgary", "Alberta", "Canada"),
+    ("Montréal", "Quebec", "Canada"),
+    ("London", "England", "United Kingdom"),
+    ("Glasgow", "Scotland", "United Kingdom"),
+    ("Sydney", "New South Wales", "Australia"),
+    ("Melbourne", "Victoria", "Australia"),
+    ("Guadalajara", "Jalisco", "Mexico"),
+    ("Puebla", "Puebla", "Mexico"),
+    ("Monterrey", "Nuevo León", "Mexico"),
+    ("Tijuana", "Baja California", "Mexico"),
+    ("Medellín", "Antioquia", "Colombia"),
+    ("Cali", "Valle del Cauca", "Colombia"),
+    ("Seville", "Andalusia", "Spain"),
+    ("São Paulo", "São Paulo", "Brazil"),
+    ("Belo Horizonte", "Minas Gerais", "Brazil"),
+    ("Lyon", "Auvergne-Rhône-Alpes", "France"),
+    ("Nantes", "Pays de la Loire", "France"),
+    ("Manila", "Metro Manila", "Philippines"),
+    ("Cebu City", "Central Visayas", "Philippines"),
 )
 
 
-def _origin(home: tuple[str, str, int]) -> tuple[str, str, str, _Names]:
+def _origin(home: tuple[str, str, int]) -> tuple[str, str, str]:
     city, state, region = home
     move = secrets.randbelow(100)
     if move < 15:
@@ -276,32 +174,7 @@ def _origin(home: tuple[str, str, int]) -> tuple[str, str, str, _Names]:
         city, state, _ = secrets.choice([p for p in _US if p[2] == region and p[1] != state])
     elif move < 65:
         city = secrets.choice([c for c in _REGIONS[region][state] if c != city])
-    # Otherwise, use the same hometown. Domestic name styles are independent of location.
-    style = secrets.choice((_ENGLISH,) * 14 + (_SPANISH,) * 3 + (_FRENCH, _PORTUGUESE, _FILIPINO))
-    return city, state, "United States", style
-
-
-def _names(style: _Names, gender: str, year: int) -> tuple[str, str, str]:
-    # Occasionally use a unisex name for either gender.
-    if secrets.randbelow(12) == 11:
-        firsts, middles = style.neutral
-    else:
-        firsts, middles = style.woman if gender == "Woman" else style.man
-        if style is _ENGLISH and secrets.randbelow(3):
-            decade = max(1960, min(2000, year // 10 * 10))
-            firsts = _BY_DECADE[decade][0 if gender == "Woman" else 1]
-
-    first = secrets.choice(firsts.split())
-    stem = _letters(first)
-    # Avoid repeated names, including accented variants and near-echoes
-    # such as William Williams. Often pair a long first name with a short middle.
-    choices = [name for name in middles.split() if _letters(name)[:4] != stem[:4]]
-    if len(stem) >= 7 and secrets.randbelow(3):
-        choices = [name for name in choices if len(name) <= 5] or choices
-    middle = secrets.choice(choices)
-    used = {stem[:4], _letters(middle)[:4]}
-    surname = secrets.choice([name for name in style.family.split() if _letters(name)[:4] not in used])
-    return first, middle, surname
+    return city, state, "United States"
 
 
 # Sample different themes for variety. Each profile gets at least two interests
@@ -339,9 +212,18 @@ _THEMES = (
 _RNG = secrets.SystemRandom()
 
 
-def _pastimes() -> tuple[tuple[str, ...], tuple[str, ...]]:
-    themes = _RNG.sample(_THEMES, 3)
-    hobbies = tuple(secrets.choice(group[0]) for group in themes[:2 + secrets.randbelow(2)])
+def _pastimes(related: tuple[str, ...] = ()) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    # Sometimes connect one hobby to work. Use different themes for the
+    # remaining hobbies so the profession never defines the whole profile.
+    tie = secrets.choice(related) if related and secrets.randbelow(3) == 0 else None
+    if tie:
+        theme = next(group for group in _THEMES if tie in group[0])
+        themes = _RNG.sample([group for group in _THEMES if group != theme], 2)
+        themes.insert(secrets.randbelow(2), theme)
+    else:
+        themes = _RNG.sample(_THEMES, 3)
+    hobbies = tuple(tie if tie in group[0] else secrets.choice(group[0])
+                    for group in themes[:2 + secrets.randbelow(2)])
     interests = tuple(secrets.choice(group[1]) for group in themes[:2 + secrets.randbelow(2)])
     return hobbies, interests
 
@@ -364,13 +246,24 @@ def _pronouns(gender: str) -> str:
     return secrets.choice(_NEOPRONOUNS)
 
 
-def make_profile(birthday: date) -> Profile:
-    """Create a fictional US resident. Only the birth year informs name choice."""
+def age_on(birthday: date, today: date) -> int:
+    return today.year - birthday.year - ((today.month, today.day) < (birthday.month, birthday.day))
+
+
+def make_profile(birthday: date, *, today: date | None = None) -> Profile:
+    """Create a fictional US resident. Choose names by birthplace and generation."""
     gender = secrets.choice(("Woman", "Man"))
     pronouns = _pronouns(gender)
     home = secrets.choice(_US)
-    birth_city, birth_state, birth_country, style = _origin(home)
-    first, middle, last = _names(style, gender, birthday.year)
-    hobbies, interests = _pastimes()
+    birth_city, birth_state, birth_country = _origin(home)
+    first, middle, last = name_for(birth_city, birth_state, birth_country, gender, birthday.year)
+    age = age_on(birthday, today or date.today())
+    job = career_for(age)
+    education = secrets.choice(job.education)
+    prefix, suffix = name_parts(gender, age, job.profession, education)
+    if birth_country not in ("United States", "Canada", "Philippines"):
+        suffix = ""
+    hobbies, interests = _pastimes(job.hobbies)
     return Profile(first, middle, last, gender, home[0], home[1], birth_city, birth_state,
-                   birth_country, hobbies, interests, pronouns)
+                   birth_country, hobbies, interests, pronouns, prefix, suffix,
+                   job.profession, education)

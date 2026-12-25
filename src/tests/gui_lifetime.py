@@ -28,7 +28,7 @@ def isolated_display():
         )
         with subprocess.Popen([
             "/usr/bin/weston", "--no-config", "--backend=headless", "--renderer=pixman",
-            "--shell=kiosk-shell.so", "--socket=wayland-21", "--idle-time=0",
+            "--shell=kiosk-shell.so", "--socket=wayland-21", "--idle-time=0", "--height=800",
             "--log=" + home + "/weston.log",
         ], cwd=home) as server:
             try:
@@ -88,10 +88,12 @@ class LifetimeTests(unittest.TestCase):
 
     def test_fixed_size_on_profile_and_history(self):
         self.assertFalse(self.window.get_resizable())
+        self.assertEqual((self.window.get_width(), self.window.get_height()), (568, 652))
         self.saved()
         self.window._history()
         self.settle()
         self.assertFalse(self.window.get_resizable())
+        self.assertEqual((self.window.get_width(), self.window.get_height()), (568, 652))
         self.window._lock()
 
     def test_window_follows_color_changes(self):
@@ -109,8 +111,12 @@ class LifetimeTests(unittest.TestCase):
         item = w.current
         self.assertIn(item.gender, w.birthday.get_text())
         self.assertEqual(w.pronouns.get_label(), item.pronouns)
+        self.assertEqual(w.full_name.get_text(), item.full_name)
+        self.assertEqual([k.get_text() for k, _ in w.fields],
+                         ["Lives in", "Born in", "Profession", "Education", "Hobbies", "Interests"])
         self.assertEqual([v.get_text() for _, v in w.fields],
-                         [item.residence, item.birthplace, ", ".join(item.hobbies),
+                         [item.residence, item.birthplace, item.profession, item.education,
+                          ", ".join(item.hobbies),
                           ", ".join(item.interests)])
         w.service.set_text("Example")
         with patch.object(w.clip, "copy", return_value=True) as copied:
@@ -126,6 +132,69 @@ class LifetimeTests(unittest.TestCase):
         self.assertFalse(w.pronouns.get_visible())
         self.assertFalse(w.saved_pronouns.get_visible())
         self.assertTrue(all(not v.get_text() for _, v in w.fields))
+        w._show(app.replace(item, profession="", education="", prefix="", suffix=""))
+        self.assertEqual([k.get_text() for k, _ in w.fields if k.get_visible()],
+                         ["Lives in", "Born in", "Hobbies", "Interests"])
+
+    def test_draft_name_menu(self):
+        w = self.window
+        before = app.replace(w.current, gender="Woman", profession="Pediatrician",
+                             education="Doctor of Medicine (M.D.)", prefix="Dr.", suffix="",
+                             birthday=app.date(app.date.today().year - 45, 1, 1))
+        w._show(before)
+        w.service.set_text("Books")
+        popover = w.name_menu.get_popover()
+        if not w.get_display().get_default_seat():
+            popover.set_autohide(False)
+        w.name_menu.popup()
+        self.settle()
+        self.assertTrue(popover.get_visible())
+        toggles = [b for b in children(popover) if isinstance(b, app.Gtk.ToggleButton)]
+        self.assertEqual([b.get_label() for b in toggles],
+                         ["None", "Dr.", "Ms.", "Mrs.", "None", *app.SUFFIXES])
+        self.assertEqual([b.get_label() for b in toggles if b.get_active()], ["Dr.", "None"])
+        w._reveal()
+        with patch.object(w.clip, "clear", return_value=True) as clear:
+            toggles[2].emit("clicked")
+            clear.assert_called_once()
+        self.assertFalse(w.reveal_until)
+        next(b for b in toggles if b.get_label() == "Sr.").emit("clicked")
+        self.assertEqual(w.current, app.replace(before, prefix="Ms.", suffix="Sr."))
+        self.assertEqual(w.full_name.get_text(), w.current.full_name)
+        self.assertEqual(w.full_name.get_tooltip_text(), w.current.full_name)
+        self.assertEqual(w._item().service, "Books")
+        self.assertIn(w.current.full_name, w._item().summary())
+        toggles[0].emit("clicked")
+        toggles[4].emit("clicked")
+        self.assertEqual(w.current, app.replace(before, prefix="", suffix=""))
+        self.assertEqual(w.service.get_text(), "Books")
+
+    def test_name_menu_eligibility_and_read_only_records(self):
+        w = self.window
+        before = app.replace(w.current, gender="Man", prefix="Mr.", suffix="",
+                             profession="Attorney", education="Juris Doctor (J.D.)",
+                             birthday=app.date(app.date.today().year - 44, 1, 1))
+        w._show(before)
+        toggles = [b for b in children(w.name_menu.get_popover())
+                   if isinstance(b, app.Gtk.ToggleButton)]
+        self.assertEqual([b.get_label() for b in toggles],
+                         ["None", "Mr.", "None", "Jr.", "II", "III", "IV"])
+        w._set_name_part(toggles[1], "prefix", "Dr.")
+        w._set_name_part(toggles[1], "suffix", "Sr.")
+        self.assertEqual(w.current, before)
+        with patch.object(w, "busy", True):
+            toggles[0].emit("clicked")
+            self.assertEqual(w.current, before)
+        self.saved()
+        self.assertFalse(w.name_menu.get_visible())
+        self.assertIsNone(w.name_menu.get_popover().get_child())
+        saved = w.current
+        w._set_name_part(toggles[0], "prefix", "")
+        self.assertEqual(w.current, saved)
+        del saved
+        w._lock()
+        self.assertTrue(w.name_menu.get_visible())
+        self.assert_released()
 
     def test_draft_pronoun_picker_and_saved_read_only(self):
         w = self.window
@@ -291,6 +360,10 @@ if __name__ == "__main__":
         from personaforge import app
         from personaforge.identity import Identity
         app.Adw.init()
+        css = app.Gtk.CssProvider()
+        css.load_from_path(str(Path(app.__file__).with_name("style.css")))
+        app.Gtk.StyleContext.add_provider_for_display(app.Gdk.Display.get_default(), css,
+                                                      app.Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         app.Gtk.Settings.get_default().set_property("gtk-enable-animations", False)
         result = unittest.main(verbosity=2, exit=False, warnings="default").result
         sys.exit(0 if result.wasSuccessful() else 1)

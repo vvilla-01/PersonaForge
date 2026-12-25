@@ -36,10 +36,14 @@ class Identity:
     interests: tuple[str, ...] = ()
     gender: str = ""
     pronouns: str = ""
+    prefix: str = ""
+    suffix: str = ""
+    profession: str = ""
+    education: str = ""
 
     @property
     def full_name(self) -> str:
-        return f"{self.first} {self.middle} {self.last}"
+        return " ".join(filter(None, (self.prefix, self.first, self.middle, self.last, self.suffix)))
 
     @property
     def residence(self) -> str:
@@ -59,6 +63,8 @@ class Identity:
             ("Pronouns", self.pronouns),
             ("Residence", self.residence),
             ("Birthplace", self.birthplace),
+            ("Profession", self.profession),
+            ("Education", self.education),
             ("Hobbies", ", ".join(self.hobbies)),
             ("Interests", ", ".join(self.interests)),
             ("Username", self.username),
@@ -108,11 +114,14 @@ def new_username(item: Identity) -> str:
 
 def generate(service: str = "", *, today: date | None = None) -> Identity:
     service = clean_service(service)
-    birthday = _birthday(today or date.today())
-    profile = make_profile(birthday)
+    today = today or date.today()
+    birthday = _birthday(today)
+    profile = make_profile(birthday, today=today)
     return Identity(service=service, first=profile.first, middle=profile.middle,
                     last=profile.last, birthday=birthday, username=username(profile, birthday),
                     password=new_password(), city=profile.city, state=profile.state,
                     birth_city=profile.birth_city, birth_state=profile.birth_state,
                     birth_country=profile.birth_country, hobbies=profile.hobbies,
-                    interests=profile.interests, gender=profile.gender, pronouns=profile.pronouns)
+                    interests=profile.interests, gender=profile.gender, pronouns=profile.pronouns,
+                    prefix=profile.prefix, suffix=profile.suffix,
+                    profession=profile.profession, education=profile.education)

@@ -108,8 +108,15 @@ def _alias() -> tuple[str, str]:
     return secrets.choice(left.split()), secrets.choice(right.split())
 
 
+def _handle_names(p: Profile | Identity) -> tuple[str, str, str]:
+    # Use one family name for space-limited handles. Preserve both on the profile.
+    parts = p.last.split()
+    surname = parts[-1 if p.birth_country == "Brazil" else 0] if parts else ""
+    return _letters(p.first), _letters(p.middle), _letters(surname)
+
+
 def _words(p: Profile | Identity, style: int) -> tuple[str, ...]:
-    first, middle, last = map(_letters, (p.first, p.middle, p.last))
+    first, middle, last = _handle_names(p)
     if not first or not middle or not last:
         return _alias()
     name = first
@@ -193,7 +200,7 @@ def _suffix(p: Profile | Identity, words: tuple[str, ...], style: int, year: int
 
 def _word_handle(p: Profile | Identity) -> str:
     """A number-free alternative with at least three distinctive components."""
-    first, middle, last = map(_letters, (p.first, p.middle, p.last))
+    first, middle, last = _handle_names(p)
     if not first or not middle or not last:
         return ""
     tag = secrets.choice((first, last, first + middle[0] + last[0]))
@@ -234,7 +241,7 @@ def username(profile: Profile | Identity, birthday: date) -> str:
         if 62 <= style < 88 and len(words) == 2 and min(map(len, words)) <= 3:
             separator = separator or secrets.choice(("_", "."))
         if secrets.randbelow(6) == 0:
-            first, middle, last = (_letters(v)[:1] for v in (profile.first, profile.middle, profile.last))
+            first, middle, last = (v[:1] for v in _handle_names(profile))
             initials = {first + middle, first + last, middle + last, first + middle + last}
             words = tuple(w.upper() if w in initials else w.capitalize() for w in words)
         stem = separator.join(words)
