@@ -10,4 +10,8 @@
     <img alt="Verify" src=".github/verify-light.png" width="102">
   </picture></a>
   <br><br>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/example-dark.webp">
+    <img alt="PersonaForge showing a fictional profile, generated username and masked password" src=".github/example-light.webp" width="808">
+  </picture>
 </p>
