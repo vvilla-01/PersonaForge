@@ -134,9 +134,23 @@ class VaultTests(unittest.TestCase):
         self.assertEqual(db.entries[0].notes, old.summary())
         self.assertEqual(db.entries[0].password, old.password)
 
+    def test_110_gender_survives_without_inventing_pronouns(self):
+        old = replace(self.item, gender="Nonbinary", pronouns="")
+        vault = Vault.open(PASSPHRASE, create=True)
+        vault.add(old)
+        vault.close()
+        vault = Vault.open(PASSPHRASE, create=False)
+        self.assertEqual(vault.entries(), [old])
+        db = PyKeePass(export_entry(vault.entries()[0], PASSPHRASE), password=PASSPHRASE)
+        self.assertNotIn("Pronouns", db.entries[0].custom_properties)
+        self.assertEqual(db.entries[0].get_custom_property("Gender"), old.gender)
+        self.assertEqual(db.entries[0].notes, old.summary())
+        vault.close()
+
     def test_profile_properties_in_history_and_export(self):
         item = replace(self.item, city="Portland", state="Oregon", birth_city="San José",
-                       birth_state="California", birth_country="United States", gender="Female",
+                       birth_state="California", birth_country="United States", gender="Woman",
+                       pronouns="she/her",
                        hobbies=("Pen, ink & paper", "Baking"), interests=("Art", "Astronomy"))
         vault = Vault.open(PASSPHRASE, create=True)
         vault.add(item)
@@ -158,7 +172,8 @@ class VaultTests(unittest.TestCase):
                     "Birth city": "San José",
                     "Birth state": "California",
                     "Birth country": "United States",
-                    "Gender": "Female",
+                    "Gender": "Woman",
+                    "Pronouns": "she/her",
                     "Hobbies": "Pen, ink & paper\nBaking",
                     "Interests": "Art\nAstronomy",
                 })
@@ -272,14 +287,14 @@ class VaultTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("keepassxc-cli"), "optional KeePassXC CLI")
     def test_keepassxc_interoperability(self):
         item = replace(self.item, service="Test account", birth_city="Montréal",
-                       hobbies=("Aquariums", "Drawing"), gender="Male")
+                       hobbies=("Aquariums", "Drawing"), gender="Man", pronouns="he/him")
         path = export_entry(item, PASSPHRASE)
         result = subprocess.run(
             ["keepassxc-cli", "show", "-q", "-s", "-a", "UserName", "-a", "Password",
-             "-a", "Notes", "-a", "Birth city", "-a", "Hobbies", "-a", "Gender",
+             "-a", "Notes", "-a", "Birth city", "-a", "Hobbies", "-a", "Gender", "-a", "Pronouns",
              path, item.service],
             input=PASSPHRASE + "\n", capture_output=True, text=True, timeout=30, check=True,
         )
         expected = (item.username, item.password, item.summary(), item.birth_city,
-                    *item.hobbies, item.gender)
+                    *item.hobbies, item.gender, item.pronouns)
         self.assertEqual(result.stdout.strip(), "\n".join(expected))

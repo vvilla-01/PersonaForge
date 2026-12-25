@@ -1,5 +1,5 @@
 Name:           personaforge
-Version:        1.1.0
+Version:        1.1.1
 Release:        1%{?dist}
 Summary:        Local identity and password generator with encrypted KeePass export
 License:        Unlicense
@@ -56,6 +56,11 @@ fi
 %{_datadir}/selinux/packages/targeted/personaforge.pp
 
 %changelog
+* Fri Dec 25 2026 PersonaForge - 1.1.1-1
+- Add pronouns to profiles, history, copied identities and KeePass exports
+- Use more distinctive usernames with optional local phone area codes
+- Use a compact fixed window with a fingerprint ornament
+
 * Fri Dec 25 2026 PersonaForge - 1.1.0-1
 - Add gender, locations, hobbies and interests to profiles and encrypted exports
 - Vary usernames, generate 32-character passwords, refresh draft credentials

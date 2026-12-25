@@ -57,8 +57,7 @@ class ProfileTests(unittest.TestCase):
     def test_dependent_name_choices(self):
         for city, region, country, style in profiles._ABROAD:
             self.assertTrue(all((city, region, country)))
-            for gender, row in (("Woman", style.woman), ("Man", style.man),
-                                ("Nonbinary", style.neutral)):
+            for gender, row in (("Woman", style.woman), ("Man", style.man)):
                 with self.subTest(city=city, gender=gender):
                     with patch.object(profiles.secrets, "randbelow", return_value=0):
                         first, middle, last = profiles._names(style, gender, 1985)
@@ -67,12 +66,28 @@ class ProfileTests(unittest.TestCase):
                     self.assertIn(last, style.family.split())
                     self.assertEqual(len({profiles._letters(v)[:4] for v in (first, middle, last)}), 3)
 
+    def test_unisex_names_are_available_to_both_genders(self):
+        for gender in ("Man", "Woman"):
+            with patch.object(profiles.secrets, "randbelow", side_effect=lambda n: n - 1):
+                first, middle, _ = profiles._names(profiles._ENGLISH, gender, 1985)
+            self.assertIn(first, profiles._ENGLISH.neutral[0].split())
+            self.assertIn(middle, profiles._ENGLISH.neutral[1].split())
+
     def test_generation_can_use_each_birth_decade(self):
         for decade, rows in profiles._BY_DECADE.items():
             for gender, choices in zip(("Woman", "Man"), rows):
                 with patch.object(profiles.secrets, "randbelow", return_value=1):
                     first, _, _ = profiles._names(profiles._ENGLISH, gender, decade + 6)
                 self.assertIn(first, choices.split())
+
+    def test_pronoun_styles(self):
+        self.assertEqual(len(set(profiles.PRONOUNS)), len(profiles.PRONOUNS))
+        for gender, common, mixed in (("Woman", "she/her", "she/they"), ("Man", "he/him", "he/they")):
+            for index, expected in ((0, common), (86, mixed), (92, "they/them"), (99, "xe/xem")):
+                with (patch.object(profiles.secrets, "randbelow", return_value=index),
+                      patch.object(profiles.secrets, "choice", side_effect=lambda values: values[0])):
+                    self.assertEqual(profiles._pronouns(gender), expected)
+                    self.assertIn(expected, profiles.PRONOUNS)
 
     def test_generated_fields(self):
         domestic = {(city, state) for city, state, _ in profiles._US}
@@ -86,7 +101,8 @@ class ProfileTests(unittest.TestCase):
                 self.assertIn((p.birth_city, p.birth_state), domestic)
             else:
                 self.assertIn((p.birth_city, p.birth_state, p.birth_country), foreign)
-            self.assertIn(p.gender, ("Woman", "Man", "Nonbinary"))
+            self.assertIn(p.gender, ("Woman", "Man"))
+            self.assertIn(p.pronouns, profiles.PRONOUNS)
             self.assertTrue(all(v.isalpha() for v in (p.first, p.middle, p.last)))
             self.assertEqual(len({profiles._letters(v) for v in (p.first, p.middle, p.last)}), 3)
             for values in (p.hobbies, p.interests):

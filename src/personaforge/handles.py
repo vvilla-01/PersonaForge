@@ -2,9 +2,10 @@
 
 import secrets
 import unicodedata
-from typing import TYPE_CHECKING
 from datetime import date
+from typing import TYPE_CHECKING
 
+from .area_codes import area_code
 from .profiles import Profile, place_token
 
 if TYPE_CHECKING:
@@ -121,10 +122,11 @@ def _words(p: Profile | Identity, style: int) -> tuple[str, ...]:
                                (first[0] + middle[0], last), (last, first[0]),
                                (name, middle[0] + last[0]), (name, middle)))
     if style < 50:
-        return (secrets.choice((name, name, last, initials, pair)),)
+        return secrets.choice(((name, middle[0], last), (first[0], middle[0], last),
+                               ("its", name, last[0]), (name, middle, last[0])))
     if style < 62:
         return secrets.choice((("its", name), ("hey", name), ("just", name),
-                               ("thisis", name), ("by", name), ("hello", name),
+                               ("this", "is", name), ("by", name), ("hello", name),
                                (name, "here"), (name, "online")))
     if style < 76:
         # Older saved profiles can lack one or both places. Skip invented
@@ -143,28 +145,90 @@ def _words(p: Profile | Identity, style: int) -> tuple[str, ...]:
     return _alias()
 
 
+def _random_digits() -> str:
+    """Reserve three digits for local codes and year-like endings for birthdays."""
+    low = secrets.choice((1000, 1000, 1000, 10000))
+    while True:
+        number = low + secrets.randbelow(9 * low)
+        if 1900 <= number < 2100:
+            continue
+        value = str(number)
+        if len(set(value)) > 1 and value not in "01234567890" and value not in "09876543210":
+            return value
+
+
 def _number(year: int, draw: int) -> str:
+    """Reserve the last part of the draw for a local code when available."""
     if draw < 16:
         return f"{year % 100:02d}"
-    if draw < 24:
+    if draw < 33:
         return str(year)
-    if draw < 41:
-        limit = secrets.choice((10, 100, 100, 1000))
-        return str(secrets.randbelow(limit))
+    if draw < 86:
+        return _random_digits()
     return ""
 
 
+def _local_code(p: Profile | Identity, tags: tuple[str, ...] = ()) -> str:
+    places = [(p.city, p.state)]
+    if p.birth_country == "United States":
+        places.append((p.birth_city, p.birth_state))
+    # When a handle names a place, the code should belong to that place.
+    codes = [code for city, state in places
+             if (not tags or place_token(city) in tags) and (code := area_code(city, state))]
+    return secrets.choice(codes) if codes else ""
+
+
+def _suffix(p: Profile | Identity, words: tuple[str, ...], style: int, year: int) -> str:
+    if style >= 88:
+        # Keep unrelated aliases independent of personal details.
+        return _random_digits()
+    number = _number(year, secrets.randbelow(100))
+    if not number:
+        number = _local_code(p, words if 62 <= style < 76 else ())
+    # A two-digit birth year is more distinctive following a three-part stem.
+    if not number or (len(number) == 2 and len(words) < 3):
+        return _random_digits()
+    return number
+
+
+def _word_handle(p: Profile | Identity) -> str:
+    """A number-free alternative with at least three distinctive components."""
+    first, middle, last = map(_letters, (p.first, p.middle, p.last))
+    if not first or not middle or not last:
+        return ""
+    tag = secrets.choice((first, last, first + middle[0] + last[0]))
+    themes = [word for label in (*p.hobbies, *p.interests)
+              for word in _THEMES.get(label.casefold(), "").split()]
+    if themes and secrets.randbelow(2):
+        words = (first, secrets.choice((last, middle)), secrets.choice(themes))
+        split = 2
+    else:
+        left, right = _alias()
+        words, split = secrets.choice((((tag, left, right), 1), ((left, right, tag), 2)))
+    if len(set(words)) < 3 or len("".join(words)) < 12:
+        return ""
+    return "".join(words[:split]) + secrets.choice(("_", ".")) + "".join(words[split:])
+
+
 def username(profile: Profile | Identity, birthday: date) -> str:
-    """Vary spelling, separators, capitalization and numbers independently."""
+    """Generate an offline suggestion. Availability can only be checked by the site."""
+    previous = getattr(profile, "username", "")
+    old_stem = previous.rstrip("0123456789")
+    old_number = previous[len(old_stem):]
+    old_letters = _letters(old_stem)
     while True:
-        style = secrets.randbelow(100)
-        words = _words(profile, style)
-        if len(set(words)) < len(words):
+        style = secrets.randbelow(120)
+        if style >= 100:
+            handle = _word_handle(profile)
+            if handle and len(handle) <= 20 and _letters(handle) != old_letters:
+                return handle
             continue
-        number = _number(birthday.year, secrets.randbelow(100))
-        if len(words) == 1 and not number:
-            # Very short initials alone are uncommon and rarely available.
-            number = _number(birthday.year, secrets.randbelow(41))
+        words = _words(profile, style)
+        if len(set(words)) < len(words) or "".join(words) == old_letters:
+            continue
+        number = _suffix(profile, words, style, birthday.year)
+        if number == old_number:
+            continue
         separator = secrets.choice(("", "", "", "", "", "_", "_", "."))
         # Give short initials next to place/hobby tags a visible word boundary.
         if 62 <= style < 88 and len(words) == 2 and min(map(len, words)) <= 3:
@@ -174,8 +238,8 @@ def username(profile: Profile | Identity, birthday: date) -> str:
             initials = {first + middle, first + last, middle + last, first + middle + last}
             words = tuple(w.upper() if w in initials else w.capitalize() for w in words)
         stem = separator.join(words)
-        if number and not separator and secrets.randbelow(7) == 0:
+        if not separator and secrets.randbelow(7) == 0:
             stem += "_"
         handle = stem + number
-        if 5 <= len(handle) <= 20:
+        if 9 <= len(handle) <= 20:
             return handle

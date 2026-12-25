@@ -19,6 +19,7 @@ class Profile:
     birth_country: str
     hobbies: tuple[str, ...]
     interests: tuple[str, ...]
+    pronouns: str = ""
 
 
 # Group nearby states so a move can stay within a region. Each city has a
@@ -281,7 +282,8 @@ def _origin(home: tuple[str, str, int]) -> tuple[str, str, str, _Names]:
 
 
 def _names(style: _Names, gender: str, year: int) -> tuple[str, str, str]:
-    if gender == "Nonbinary":
+    # Occasionally use a unisex name for either gender.
+    if secrets.randbelow(12) == 11:
         firsts, middles = style.neutral
     else:
         firsts, middles = style.woman if gender == "Woman" else style.man
@@ -344,12 +346,31 @@ def _pastimes() -> tuple[tuple[str, ...], tuple[str, ...]]:
     return hobbies, interests
 
 
+# Fictional sampling weights. Any set can be selected on any draft.
+_NEOPRONOUNS = ("xe/xem", "ze/zir", "ze/hir", "ey/em")
+PRONOUNS = ("she/her", "he/him", "they/them", "she/they", "he/they",
+            "they/she", "they/he", *_NEOPRONOUNS, "it/its")
+
+
+def _pronouns(gender: str) -> str:
+    draw = secrets.randbelow(100)
+    if draw < 86:
+        return "she/her" if gender == "Woman" else "he/him"
+    if draw < 92:
+        return secrets.choice(("she/they", "they/she") if gender == "Woman"
+                              else ("he/they", "they/he"))
+    if draw < 98:
+        return "they/them"
+    return secrets.choice(_NEOPRONOUNS)
+
+
 def make_profile(birthday: date) -> Profile:
     """Create a fictional US resident. Only the birth year informs name choice."""
-    gender = secrets.choice(("Woman", "Man") * 5 + ("Nonbinary",))
+    gender = secrets.choice(("Woman", "Man"))
+    pronouns = _pronouns(gender)
     home = secrets.choice(_US)
     birth_city, birth_state, birth_country, style = _origin(home)
     first, middle, last = _names(style, gender, birthday.year)
     hobbies, interests = _pastimes()
     return Profile(first, middle, last, gender, home[0], home[1], birth_city, birth_state,
-                   birth_country, hobbies, interests)
+                   birth_country, hobbies, interests, pronouns)

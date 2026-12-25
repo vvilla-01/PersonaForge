@@ -4,8 +4,8 @@
     <img alt="PersonaForge for Fedora 44 and 45" src=".github/hero-light.png" width="500">
   </picture>
   <br>
-  <a href="https://github.com/vvilla-01/PersonaForge/releases/download/v1.1.0/PersonaForge-1.1.0-signed.tar.gz"><img alt="Download the signed release" src=".github/download.png" width="146"></a>
-  <a href="https://github.com/vvilla-01/PersonaForge/releases/tag/v1.1.0"><picture>
+  <a href="https://github.com/vvilla-01/PersonaForge/releases/download/v1.1.1/PersonaForge-1.1.1-signed.tar.gz"><img alt="Download the signed release" src=".github/download.png" width="146"></a>
+  <a href="https://github.com/vvilla-01/PersonaForge/releases/tag/v1.1.1"><picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/verify-dark.png">
     <img alt="Verify" src=".github/verify-light.png" width="102">
   </picture></a>

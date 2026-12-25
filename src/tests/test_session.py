@@ -19,6 +19,7 @@ class DeadlineTests(unittest.TestCase):
         w.last_active = 20
         w._expire = lambda now: Window._expire(w, now)
         w.prompt = None
+        w.active_dialog = None
         w.vault = Vault(b"fixture", "temporary", [])
         self.deadline = 20 + LOCK_SECONDS
 

@@ -79,12 +79,20 @@ class LifetimeTests(unittest.TestCase):
     def assert_released(self):
         self.settle()
         self.assertIsNone(self.window.vault)
-        self.assertIsNone(self.window.get_visible_dialog())
+        self.assertIsNone(self.window.active_dialog)
         # Identity uses slots without a weakref slot. Count tagged objects only.
         marker = self.id()
         retained = sum(isinstance(obj, Identity) and obj.service == marker
                        for obj in gc.get_objects())
         self.assertEqual(retained, 0, "A plaintext account is still referenced")
+
+    def test_fixed_size_on_profile_and_history(self):
+        self.assertFalse(self.window.get_resizable())
+        self.saved()
+        self.window._history()
+        self.settle()
+        self.assertFalse(self.window.get_resizable())
+        self.window._lock()
 
     def test_window_follows_color_changes(self):
         manager = app.Adw.StyleManager.get_default()
@@ -100,6 +108,7 @@ class LifetimeTests(unittest.TestCase):
         w = self.window
         item = w.current
         self.assertIn(item.gender, w.birthday.get_text())
+        self.assertEqual(w.pronouns.get_label(), item.pronouns)
         self.assertEqual([v.get_text() for _, v in w.fields],
                          [item.residence, item.birthplace, ", ".join(item.hobbies),
                           ", ".join(item.interests)])
@@ -114,7 +123,34 @@ class LifetimeTests(unittest.TestCase):
                           item.username, item.password)
         w._show(legacy)
         self.assertFalse(w.details.get_visible())
+        self.assertFalse(w.pronouns.get_visible())
+        self.assertFalse(w.saved_pronouns.get_visible())
         self.assertTrue(all(not v.get_text() for _, v in w.fields))
+
+    def test_draft_pronoun_picker_and_saved_read_only(self):
+        w = self.window
+        w.service.set_text("Books")
+        before = w.current
+        # A headless compositor has no pointer seat for an autohide grab.
+        if not w.get_display().get_default_seat():
+            w.pronouns.get_popover().set_autohide(False)
+        w.pronouns.popup()
+        self.settle()
+        self.assertTrue(w.pronouns.get_popover().get_visible())
+        w.pronouns.get_popover().get_child().get_child_at(1, 0).emit("clicked")
+        for choice in app.PRONOUNS:
+            w._set_pronouns(choice)
+            self.assertEqual(w.current, app.replace(before, pronouns=choice))
+            self.assertEqual(w.pronouns.get_label(), choice)
+            self.assertEqual(w.service.get_text(), "Books")
+            self.assertIn("Pronouns — " + choice, w._item().summary())
+        self.saved()
+        saved = w.current
+        self.assertFalse(w.pronouns.get_visible())
+        self.assertEqual(w.saved_pronouns.get_text(), saved.pronouns)
+        w._set_pronouns("it/its")
+        self.assertEqual(w.current, saved)
+        w._lock()
 
     def test_refresh_only_unsaved_credentials(self):
         w = self.window
@@ -146,12 +182,22 @@ class LifetimeTests(unittest.TestCase):
         self.assertEqual(self.window.service.get_text(), "")
         self.assert_released()
 
+    def test_timeout_closes_delete_dialog(self):
+        self.saved()
+        self.window._history()
+        self.window._remove(self.window.current)
+        self.settle()
+        self.assertTrue(self.window.active_dialog.get_mapped())
+        self.window.last_active = app.clock() - app.LOCK_SECONDS - 1
+        self.window._tick()
+        self.assert_released()
+
     def test_cancel_delete(self):
         self.saved()
         self.window._history()
         self.window._remove(self.window.current)
         self.settle()
-        self.window.get_visible_dialog().force_close()
+        self.window.active_dialog.force_close()
         self.settle()
         self.window._lock()
         self.assert_released()
@@ -160,7 +206,7 @@ class LifetimeTests(unittest.TestCase):
         self.saved()
         self.window._export()
         self.settle()
-        self.window.get_visible_dialog().force_close()
+        self.window.active_dialog.force_close()
         self.settle()
         self.window._lock()
         self.assert_released()
@@ -183,13 +229,13 @@ class LifetimeTests(unittest.TestCase):
         self.window._show(app.generate(self.id()))
         self.window._save()
         self.settle()
-        self.window.get_visible_dialog().force_close()
+        self.window.active_dialog.force_close()
         self.settle()
         self.window._show(app.generate())
         self.assert_released()
 
     def passphrase_fields(self):
-        dialog = self.window.get_visible_dialog()
+        dialog = self.window.active_dialog
         fields = [w for w in children(dialog) if isinstance(w, app.Gtk.PasswordEntry)]
         self.assertTrue(fields)
         for field in fields:
@@ -203,7 +249,7 @@ class LifetimeTests(unittest.TestCase):
         self.window.last_active = app.clock() - app.LOCK_SECONDS - 1
         self.window._tick()
         self.settle()
-        self.assertIsNone(self.window.get_visible_dialog())
+        self.assertIsNone(self.window.active_dialog)
         self.assertTrue(all(not f.get_text() for f in fields))
 
     def test_prompt_focus_change(self):
@@ -215,16 +261,18 @@ class LifetimeTests(unittest.TestCase):
             self.assertIsInstance(text, app.Gtk.Text)
             text.set_visibility(True)
             self.assertTrue(text.get_visibility())
-        self.window.notify("is-active")
+        dialog_window = self.window.active_dialog.get_root()
+        self.assertFalse(dialog_window.get_resizable())
+        dialog_window.notify("is-active")
         self.settle()
         self.assertTrue(all(not f.get_delegate().get_visibility() for f in fields))
-        self.window.get_visible_dialog().force_close()
+        self.window.active_dialog.force_close()
 
     def test_closed_passphrase_dialog(self):
         self.window._history()
         self.settle()
         fields = self.passphrase_fields()
-        active = self.window.get_visible_dialog()
+        active = self.window.active_dialog
         dialog = weakref.ref(active)
         active.force_close()
         del active

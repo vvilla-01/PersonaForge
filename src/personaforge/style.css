@@ -1,13 +1,18 @@
 window { --accent-bg-color: #4755cc; --accent-color: #3b49ba; }
 .body { padding: 8px 24px 18px; }
+.identity-body { padding-bottom: 6px; }
 .action { min-height: 30px; padding: 5px 15px; font-weight: 650; border-radius: 10px; }
 entry { min-height: 40px; border-radius: 10px; }
 .identity { border-radius: 17px; }
-.profile { padding: 20px; background: alpha(#737ff4, .11); }
+.profile-text { padding: 20px; }
+.profile { background: alpha(#737ff4, .11); }
 .monogram { background: #4855bf; color: white; border-radius: 32px;
             min-width: 56px; min-height: 56px; font-size: 19px; font-weight: 650; }
 .name { font-size: 21px; font-weight: 750; letter-spacing: -.5px; }
 .birth { opacity: .73; }
+.pronouns > button { padding: 1px 3px; min-height: 20px; min-width: 0;
+                     color: var(--accent-color); font-weight: 550; border-radius: 6px; }
+.pronouns arrow { min-width: 11px; min-height: 11px; }
 .row { padding: 12px 16px 12px 20px; }
 .field { font-size: 12px; font-weight: 600; opacity: .67; }
 .value { font-size: 15px; font-family: monospace; }

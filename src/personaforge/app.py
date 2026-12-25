@@ -2,19 +2,21 @@
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import date
-import math
 from pathlib import Path
 import threading
 import time
 
+import cairo
 import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
 gi.require_version("Adw", "1")
+gi.require_version("Graphene", "1.0")
 gi.require_foreign("cairo")
-from gi.repository import Adw, Gdk, GLib, Gtk, Pango
+from gi.repository import Adw, Gdk, GLib, Graphene, Gtk, Pango
 
 from .identity import clean_service, generate, new_password, new_username
+from .profiles import PRONOUNS
 from .theme import follow_desktop
 from .vault import Vault, VaultError, export_entry
 
@@ -104,18 +106,65 @@ class Clipboard:
         return True
 
 
-def draw_lines(_area, cr, width, height):
-    # Fine curved lines on the identity card, kept away from the name.
-    cr.set_line_width(1.0)
-    cr.set_source_rgba(0.35, 0.41, 0.88, 0.145)
-    for n in range(19):
-        cr.arc(width + 35, height * 1.32, 60 + n * 5, math.pi, 1.5 * math.pi)
-        cr.stroke()
+class ProfileBand(Gtk.Box):
+    def do_snapshot(self, snapshot):
+        width, height = self.get_width(), self.get_height()
+        bounds = Graphene.Rect().init(0, 0, width, height)
+        draw_fingerprint(snapshot.append_cairo(bounds), width, height,
+                         self.get_root().has_css_class("pf-dark"))
+        Gtk.Box.do_snapshot(self, snapshot)
+
+
+def draw_fingerprint(cr, width, height, dark):
+    # A decorative glyph. No biometric input or per-account data.
+    # Fade into the background under the name and pronouns. Draw behind
+    # the content so a long name still gets the full width of the band.
+    rgb = (.77, .80, 1) if dark else (.23, .29, .73)
+    fade = cairo.LinearGradient(width * 0.5, 0, width, 0)
+    for position, opacity in ((0, 0), (0.5, 0.105), (1, 0.30)):
+        fade.add_color_stop_rgba(position, *rgb, opacity)
+    cr.set_source(fade)
+    size = width * .394
+    cr.translate(width * .80, height * .59)
+    cr.rotate(.63)
+    cr.scale(size / 59, size / 64)
+    cr.translate(-32, -32)
+    cr.set_line_width(.78)
+    cr.set_line_cap(cairo.LINE_CAP_ROUND)
+    # Broken elliptical ridges, with a loop bending towards the lower left.
+    ridges = (
+        (10, 11, 23, -2, 45, 0, 55, 14),
+        (6, 16, 3, 21, 2, 26, 2, 33),
+        (1, 42, 8, 35, 3, 26, 10, 16, 17, 7, 27, 4, 38, 7),
+        (42, 8, 51, 12, 57, 19, 58, 31),
+        (3, 45, 8, 41, 9, 36, 9, 30, 10, 19, 18, 11, 29, 10,
+         43, 9, 53, 18, 54, 30, 54, 35, 56, 38, 59, 40),
+        (6, 48, 16, 40, 10, 30, 16, 22, 21, 14, 33, 11, 42, 17),
+        (46, 20, 53, 27, 47, 35, 56, 43),
+        (9, 51, 15, 46, 17, 41, 17, 33),
+        (18, 28, 22, 14, 45, 15, 46, 31, 47, 39, 49, 43, 54, 47),
+        (12, 54, 19, 48, 21, 41, 21, 32, 21, 20, 40, 18, 42, 32,
+         43, 40, 45, 46, 51, 51),
+        (16, 56, 21, 51, 24, 45, 25, 38),
+        (25, 33, 25, 24, 37, 24, 38, 32, 39, 42, 42, 48, 48, 54),
+        (19, 59, 27, 52, 29, 42, 29, 33, 29, 30, 33, 30, 34, 33,
+         34, 37, 35, 41, 36, 44),
+        (38, 48, 40, 52, 42, 55, 45, 57),
+        (23, 61, 29, 55, 31, 49, 32, 43),
+        (28, 62, 33, 56, 34, 53, 34, 49),
+        (35, 54, 36, 56, 38, 59, 41, 61),
+    )
+    for ridge in ridges:
+        cr.move_to(*ridge[:2])
+        for pos in range(2, len(ridge), 6):
+            cr.curve_to(*ridge[pos:pos + 6])
+    cr.stroke()
 
 
 class Window(Adw.Window):
     def __init__(self, loop):
-        super().__init__(title="PersonaForge", default_width=568, default_height=638)
+        super().__init__(title="PersonaForge", default_width=568, default_height=612,
+                         resizable=False)
         manager = Adw.StyleManager.get_default()
         self._appearance(manager)
         self._style_handler = manager.connect("notify::dark", self._appearance)
@@ -123,6 +172,7 @@ class Window(Adw.Window):
         self.vault = None
         self.busy = False
         self.prompt = None
+        self.active_dialog = None
         self.clip_warned = False
         self.reveal_until = 0
         self.last_active = clock()
@@ -135,7 +185,14 @@ class Window(Adw.Window):
         self.pages.add_named(self._history_page(), "history")
         self._show(generate())
         self.connect("close-request", self._quit)
-        self.connect("notify::is-active", self._focus_changed)
+        self._watch_activity(self)
+        keys = Gtk.EventControllerKey()
+        keys.connect("key-pressed", self._key)
+        self.add_controller(keys)
+        GLib.timeout_add_seconds(1, self._tick)
+
+    def _watch_activity(self, window):
+        window.connect("notify::is-active", self._focus_changed)
         # Capture input even when a text field or a dialog consumes it.
         for controller, signal in (
             (Gtk.EventControllerKey(), "key-pressed"),
@@ -144,11 +201,7 @@ class Window(Adw.Window):
         ):
             controller.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
             controller.connect(signal, self._activity)
-            self.add_controller(controller)
-        keys = Gtk.EventControllerKey()
-        keys.connect("key-pressed", self._key)
-        self.add_controller(keys)
-        GLib.timeout_add_seconds(1, self._tick)
+            window.add_controller(controller)
 
     def _appearance(self, manager, *_):
         # GTK media queries can report light even when Adwaita has applied
@@ -180,14 +233,22 @@ class Window(Adw.Window):
         self.initials = Gtk.Label(css_classes=["monogram"], valign=CENTER)
         self.full_name = label("", "name", wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR)
         self.birthday = label("", "birth", wrap=True)
-        profile = box(self.initials, box(self.full_name, self.birthday, vertical=True,
-                                         gap=4, valign=CENTER), gap=15,
-                      css_classes=["profile"])
-        band = Gtk.Overlay(child=profile)
-        ornament = Gtk.DrawingArea(halign=Gtk.Align.END, width_request=122,
-                                   can_target=False)
-        ornament.set_draw_func(draw_lines)
-        band.add_overlay(ornament)
+        self.pronouns = Gtk.MenuButton(has_frame=False, always_show_arrow=True,
+                                       valign=CENTER, css_classes=["pronouns"],
+                                       tooltip_text="Choose pronouns")
+        choices = Gtk.Grid(column_homogeneous=True, row_spacing=2, column_spacing=2)
+        for i, choice in enumerate(PRONOUNS):
+            option = button(choice, None, lambda value=choice: self._set_pronouns(value), "flat")
+            choices.attach(option, i % 2, i // 2, 1, 1)
+        self.pronouns.set_popover(Gtk.Popover(child=choices))
+        self.saved_pronouns = label("", "birth", wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR)
+        self.pronoun_sep = label("·", "birth")
+        subtitle = box(self.birthday, self.pronoun_sep, self.pronouns, self.saved_pronouns,
+                       gap=6)
+        band = ProfileBand(css_classes=["profile"], overflow=Gtk.Overflow.HIDDEN)
+        band.append(box(self.initials, box(self.full_name, subtitle, vertical=True, hexpand=True,
+                                           gap=2, valign=CENTER), gap=14, hexpand=True,
+                        css_classes=["profile-text"]))
         self.details = Gtk.Grid(row_spacing=10, column_spacing=22, css_classes=["details"])
         self.fields = []
         for i, title in enumerate(("Lives in", "Born in", "Hobbies", "Interests")):
@@ -231,7 +292,7 @@ class Window(Adw.Window):
         export = button("Export to KeePass", "document-send-symbolic",
                         self._export, "flat", expand=True)
         body = box(service, card, box(self.save, export, homogeneous=True),
-                   vertical=True, gap=14, css_classes=["body"])
+                   vertical=True, gap=14, css_classes=["body", "identity-body"])
         scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True,
                                    child=Adw.Clamp(child=body, maximum_size=560,
                                                    tightening_threshold=520, valign=CENTER))
@@ -261,9 +322,9 @@ class Window(Adw.Window):
         self.full_name.set_tooltip_text(item.full_name)
         today, day = date.today(), item.birthday
         age = today.year - day.year - ((today.month, today.day) < (day.month, day.day))
-        subtitle = f"{day:%B} {day.day}, {day.year}   ·   Age {age}"
+        subtitle = f"{day:%b} {day.day}, {day.year}  ·  Age {age}"
         if item.gender:
-            subtitle += f"   ·   {item.gender}"
+            subtitle += f"  ·  {item.gender}"
         self.birthday.set_text(subtitle)
         details = (item.residence, item.birthplace, ", ".join(item.hobbies),
                    ", ".join(item.interests))
@@ -275,10 +336,27 @@ class Window(Adw.Window):
         self.username.set_text(item.username)
         self._back()
 
+    def _set_pronouns(self, choice):
+        self.pronouns.popdown()
+        if self.busy or not self.service.get_editable() or choice not in PRONOUNS:
+            return
+        if choice != self.current.pronouns:
+            self._hide_password()
+            self._clear_clipboard()
+            self.current = replace(self.current, pronouns=choice)
+            self.pronouns.set_label(choice)
+
     def _back(self):
         self.pages.set_visible_child_name("identity")
         self.rows.remove_all()
         saved = self.vault is not None and self.current in self.vault.entries()
+        pronouns = self.current.pronouns
+        self.pronouns.popdown()
+        self.pronoun_sep.set_visible(bool(pronouns))
+        self.pronouns.set_label("" if saved else pronouns)
+        self.pronouns.set_visible(bool(pronouns) and not saved)
+        self.saved_pronouns.set_text(pronouns if saved else "")
+        self.saved_pronouns.set_visible(bool(pronouns) and saved)
         self.save.set_sensitive(not saved)
         self.lock_button.set_visible(self.vault is not None)
         self.service.set_editable(not saved)
@@ -389,6 +467,24 @@ class Window(Adw.Window):
 
         threading.Thread(target=worker).start()
 
+    def _present_dialog(self, dialog):
+        # Adwaita can use a separate modal window for a nonresizable
+        # parent. Track both presentation modes for locking and expiry.
+        self.active_dialog = dialog
+        dialog.connect("closed", self._dialog_closed)
+        dialog.present(self)
+        root = dialog.get_root()
+        if isinstance(root, Gtk.Window) and root != self:
+            # A standalone modal can be destroyed without Adw.Dialog::closed
+            # (for example after force_close). Clear sensitive data either way.
+            dialog.connect("unmap", self._dialog_closed)
+            self._watch_activity(root)
+
+    def _dialog_closed(self, dialog):
+        if self.active_dialog == dialog:
+            self.active_dialog = None
+        self._forget_prompt(dialog)
+
     def _forget_prompt(self, dialog):
         prompt = self.prompt
         if prompt and prompt.dialog == dialog:
@@ -400,7 +496,7 @@ class Window(Adw.Window):
         if self.prompt:
             dialog = self.prompt.dialog
             self._forget_prompt(dialog)
-            dialog.force_close()
+            dialog.close()
 
     def _submit_prompt(self, *_):
         if self._expire(clock()) or not self.prompt or self.busy:
@@ -437,7 +533,6 @@ class Window(Adw.Window):
         # Store the operation only on the active prompt. Widget handlers
         # must not capture account objects after the dialog is dismissed.
         self.prompt = Prompt(dialog, first, repeat, reason, creating, callback)
-        dialog.connect("closed", self._forget_prompt)
         controls = box(button("Cancel", None, self._cancel_prompt, expand=True),
                        button(verb, None, self._submit_prompt, "suggested-action", expand=True),
                        gap=10, homogeneous=True)
@@ -447,7 +542,7 @@ class Window(Adw.Window):
         first.connect("activate", self._next_field)
         repeat.connect("activate", self._submit_prompt)
         dialog.set_focus(first)
-        dialog.present(self)
+        self._present_dialog(dialog)
 
     def _open(self, done):
         if self.vault:
@@ -527,7 +622,7 @@ class Window(Adw.Window):
                 self._work(lambda: self.vault.remove(item), removed)
 
         dialog.connect("response", respond)
-        dialog.present(self)
+        self._present_dialog(dialog)
 
     def _export(self):
         item = self._item(require_service=True)
@@ -542,7 +637,7 @@ class Window(Adw.Window):
             dialog.add_response("copy", "Copy path")
             dialog.connect("response", lambda _, answer:
                            self.clip.copy(str(path)) if answer == "copy" else None)
-            dialog.present(self)
+            self._present_dialog(dialog)
 
         self._passphrase("Export to KeePass", "Protect this account with a new passphrase of "
                          "at least 12 characters. The encrypted .kdbx file goes in "
@@ -550,10 +645,10 @@ class Window(Adw.Window):
                          lambda pw: self._work(lambda: export_entry(item, pw), exported))
 
     def _lock(self):
-        self._cancel_prompt()
-        dialog = self.get_visible_dialog()
-        if dialog:
-            dialog.force_close()
+        if self.prompt:
+            self._cancel_prompt()
+        elif self.active_dialog:
+            self.active_dialog.close()
         self._clear_clipboard()
         self._hide_password()
         if self.vault:
@@ -579,7 +674,7 @@ class Window(Adw.Window):
             # and close the vault on the main loop when the write completes.
             self.pages.set_opacity(0)
             return True
-        if self.vault or self.prompt:
+        if self.vault or self.prompt or self.active_dialog:
             self._lock()
             return True
         return False
@@ -609,7 +704,7 @@ class Window(Adw.Window):
         return False
 
     def _key(self, _controller, key, _code, state):
-        if self.busy or self.get_visible_dialog():
+        if self.busy or self.active_dialog:
             return False
         if state & Gdk.ModifierType.CONTROL_MASK:
             if key == Gdk.KEY_l and self.vault:
@@ -627,7 +722,10 @@ class Window(Adw.Window):
     def _quit(self, *_):
         if self.busy:
             return True
-        self._cancel_prompt()
+        if self.prompt:
+            self._cancel_prompt()
+        elif self.active_dialog:
+            self.active_dialog.close()
         self.clip.clear()
         if self.vault:
             self.vault.close()

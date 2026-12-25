@@ -35,6 +35,7 @@ class Identity:
     hobbies: tuple[str, ...] = ()
     interests: tuple[str, ...] = ()
     gender: str = ""
+    pronouns: str = ""
 
     @property
     def full_name(self) -> str:
@@ -55,6 +56,7 @@ class Identity:
             ("Name", self.full_name),
             ("Birthday", self.birthday.isoformat()),
             ("Gender", self.gender),
+            ("Pronouns", self.pronouns),
             ("Residence", self.residence),
             ("Birthplace", self.birthplace),
             ("Hobbies", ", ".join(self.hobbies)),
@@ -113,4 +115,4 @@ def generate(service: str = "", *, today: date | None = None) -> Identity:
                     password=new_password(), city=profile.city, state=profile.state,
                     birth_city=profile.birth_city, birth_state=profile.birth_state,
                     birth_country=profile.birth_country, hobbies=profile.hobbies,
-                    interests=profile.interests, gender=profile.gender)
+                    interests=profile.interests, gender=profile.gender, pronouns=profile.pronouns)

@@ -88,7 +88,7 @@ class IdentityTests(unittest.TestCase):
                 with patch.object(handles.secrets, "randbelow", return_value=born):
                     self.assertIn(place, handles._words(p, 67))
         with patch.object(handles.secrets, "choice", side_effect=lambda values: values[-1]):
-            self.assertEqual(handles._words(p, 40), ("zs",))
+            self.assertEqual(handles._words(p, 40), ("zoe", "aine", "s"))
         with patch.object(identity, "username", side_effect=["Zoe03", "newname"]):
             self.assertEqual(identity.new_username(p), "newname")
 
@@ -101,8 +101,8 @@ class IdentityTests(unittest.TestCase):
             self.assertNotEqual(entry.first, entry.middle)
             self.assertIn(age(entry.birthday, today), range(21, 66))
             self.assertRegex(entry.username, r"^[A-Za-z][A-Za-z0-9]*(?:[._][A-Za-z0-9]+)*$")
-            self.assertIn(len(entry.username), range(5, 21))
-            for value in (entry.gender, entry.residence, entry.birthplace, *entry.hobbies,
+            self.assertIn(len(entry.username), range(9, 21))
+            for value in (entry.gender, entry.pronouns, entry.residence, entry.birthplace, *entry.hobbies,
                           *entry.interests, entry.username):
                 self.assertTrue(value)
                 self.assertIn(value, entry.summary())

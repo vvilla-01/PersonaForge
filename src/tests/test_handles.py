@@ -4,6 +4,8 @@ from datetime import date
 from unittest.mock import patch
 
 from personaforge import handles, profiles
+from personaforge.area_codes import area_code
+from personaforge.identity import Identity
 
 
 class HandleTests(unittest.TestCase):
@@ -39,11 +41,86 @@ class HandleTests(unittest.TestCase):
         with (patch.object(handles, "_words", return_value=("zal", "sketches")),
               patch.object(handles.secrets, "randbelow", side_effect=(78, 99, 0)),
               patch.object(handles.secrets, "choice", side_effect=lambda values: values[0])):
-            self.assertEqual(handles.username(self.profile, self.birthday), "ZAL_Sketches")
+            self.assertEqual(handles.username(self.profile, self.birthday), "ZAL_Sketches954")
 
     def test_long_handles_are_redrawn_in_full(self):
         draws = (("christopher", "crosswords"), ("zoe", "draws"))
         with (patch.object(handles, "_words", side_effect=draws),
-              patch.object(handles.secrets, "randbelow", side_effect=(78, 99, 5, 78, 99, 5)),
+              patch.object(handles.secrets, "randbelow", side_effect=(78, 99, 5, 5, 78, 99, 5)),
               patch.object(handles.secrets, "choice", side_effect=lambda values: values[0])):
-            self.assertEqual(handles.username(self.profile, self.birthday), "zoe_draws")
+            self.assertEqual(handles.username(self.profile, self.birthday), "zoe_draws954")
+
+    def test_local_codes_are_city_and_state_specific(self):
+        for city, state, _ in profiles._US:
+            with self.subTest(city=city, state=state):
+                self.assertRegex(area_code(city, state), r"^[2-9][0-9]{2}$")
+        for city, state, expected in (("New York", "New York", "212"),
+                                      ("Fort Lauderdale", "Florida", "954"),
+                                      ("Cleveland", "Ohio", "216"),
+                                      ("Saint Paul", "Minnesota", "651"),
+                                      ("Minneapolis", "Minnesota", "612"),
+                                      ("Seattle", "Washington", "206"),
+                                      ("Seattle", "Florida", ""), ("", "", "")):
+            self.assertEqual(area_code(city, state), expected)
+
+    def test_birthplace_and_home_are_not_confused(self):
+        person = replace(self.profile, birth_city="Seattle", birth_state="Washington",
+                         birth_country="United States")
+        self.assertEqual(handles._local_code(person, ("zoe", "from", "sea")), "206")
+        self.assertEqual(handles._local_code(person, ("zoe", "in", "ftl")), "954")
+        self.assertEqual(handles._local_code(self.profile, ("zoe", "from", "bh")), "")
+        self.assertEqual(handles._local_code(replace(person, city="")), "206")
+        self.assertEqual(handles._local_code(replace(self.profile, city="")), "")
+        self.assertEqual(handles._local_code(replace(person, birth_country="Canada")), "954")
+
+    def test_suffix_classes(self):
+        with (patch.object(handles, "_random_digits", return_value="6351"),
+              patch.object(handles.secrets, "randbelow", side_effect=(0, 0, 17, 91, 91))):
+            self.assertEqual(handles._suffix(self.profile, ("zoe", "a", "lee"), 40, 1984), "84")
+            self.assertEqual(handles._suffix(self.profile, ("zoe", "lee"), 1, 1984), "6351")
+            self.assertEqual(handles._suffix(self.profile, ("zoe", "lee"), 1, 1984), "1984")
+            self.assertEqual(handles._suffix(self.profile, ("zoe", "ftl"), 70, 1984), "954")
+            self.assertEqual(handles._suffix(self.profile, ("zoe", "bh"), 70, 1984), "6351")
+            self.assertEqual(handles._suffix(self.profile, ("quiet", "fox"), 92, 1984), "6351")
+
+    def test_random_suffix_avoids_simple_runs_and_unrelated_years(self):
+        with (patch.object(handles.secrets, "choice", return_value=1000),
+              patch.object(handles.secrets, "randbelow", side_effect=(111, 234, 987, 1001, 3321, 4857))):
+            self.assertEqual(handles._random_digits(), "5857")
+
+    def test_regeneration_replaces_both_stem_and_suffix(self):
+        person = Identity("Site", "Anna", "Lee", "Clark", self.birthday, "Anna.Lakes_8419", "example")
+        with (patch.object(handles, "_words", side_effect=(("anna", "lakes"), ("anna", "c"),
+                                                           ("anna", "clark"))),
+              patch.object(handles, "_suffix", side_effect=("8419", "3629")),
+              patch.object(handles.secrets, "choice", return_value="."),
+              patch.object(handles.secrets, "randbelow", return_value=2)):
+            self.assertEqual(handles.username(person, self.birthday), "anna.clark3629")
+
+    def test_word_only_handles_require_three_parts_and_twelve_letters(self):
+        person = replace(self.profile, first="Anna", middle="Jane", last="Lim")
+        with (patch.object(handles, "_alias", return_value=("quiet", "lakes")),
+              patch.object(handles.secrets, "randbelow", return_value=110),
+              patch.object(handles.secrets, "choice", side_effect=lambda values: values[0])):
+            self.assertEqual(handles.username(person, self.birthday), "anna_quietlakes")
+        with (patch.object(handles, "_alias", return_value=("red", "fox")),
+              patch.object(handles.secrets, "choice", side_effect=lambda values: values[0])):
+            self.assertEqual(handles._word_handle(person), "")
+
+    def test_generated_handles_have_a_distinctive_component(self):
+        for person in (self.profile, replace(self.profile, city="", birth_city="")):
+            for _ in range(250):
+                handle = handles.username(person, self.birthday)
+                self.assertTrue(9 <= len(handle) <= 20)
+                if not handle[-1].isdigit():
+                    self.assertRegex(handle, r"^[a-z]+[._][a-z]+$")
+                    self.assertGreaterEqual(len(handles._letters(handle)), 12)
+                    continue
+                self.assertRegex(handle, r"^[A-Za-z]+(?:[._][A-Za-z]+)*[._]?[0-9]{2,5}$")
+                number = handle[len(handle.rstrip("0123456789")):]
+                if len(number) == 2:
+                    self.assertEqual(number, "84")
+                elif len(number) == 3:
+                    self.assertEqual(number, area_code(person.city, person.state))
+                elif 1900 <= int(number) < 2100:
+                    self.assertEqual(number, "1984")

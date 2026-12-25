@@ -31,6 +31,7 @@ _PROFILE_FIELDS = {
     "birth_state": "Birth state",
     "birth_country": "Birth country",
     "gender": "Gender",
+    "pronouns": "Pronouns",
 }
 _PROFILE_LISTS = {"hobbies": "Hobbies", "interests": "Interests"}
 
