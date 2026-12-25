@@ -1,8 +1,8 @@
 Name:           personaforge
 Version:        1.0.1
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Local identity and password generator with encrypted KeePass export
-License:        LicenseRef-Private
+License:        Unlicense
 Source0:        %{name}-%{version}.tar.gz
 ExclusiveArch:  x86_64 aarch64
 
@@ -46,6 +46,7 @@ if [ "$1" -eq 0 ]; then
 fi
 
 %files
+%license LICENSE
 %doc README.md
 %{_bindir}/%{name}
 %{_datadir}/personaforge/
@@ -54,6 +55,9 @@ fi
 %{_datadir}/selinux/packages/targeted/personaforge.pp
 
 %changelog
+* Fri Dec 25 2026 PersonaForge - 1.0.1-2
+- Release under the Unlicense and install the license text.
+
 * Fri Dec 25 2026 PersonaForge - 1.0.1-1
 - Enforce idle expiry on input and focus changes, release old dialog data
 - Retry clipboard clearing, disable KDBX Auto-Type, handle uncertain commits

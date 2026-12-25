@@ -1,6 +1,6 @@
 # Build PersonaForge
 
-[Signed release and verification](https://github.com/vvilla-01/PersonaForge/releases/tag/v1.0.1)
+[Signed release and verification](https://github.com/vvilla-01/PersonaForge/releases/tag/v1.0.1-2)
 
 Build and test as a regular user from the directory containing the Makefile.
 
@@ -8,7 +8,7 @@ Build and test as a regular user from the directory containing the Makefile.
 sudo dnf install rpm-build redhat-rpm-config gcc make libselinux-devel libseccomp-devel checkpolicy policycoreutils desktop-file-utils python3-pykeepass python3-gobject python3-cairo gtk4 libadwaita
 top="$PWD/rpmbuild"
 mkdir -p "$top/SOURCES"
-tar --transform='s,^,personaforge-1.0.1/,' -czf "$top/SOURCES/personaforge-1.0.1.tar.gz" README.md Makefile launcher.c packaging personaforge resources selinux tests
+tar --transform='s,^,personaforge-1.0.1/,' -czf "$top/SOURCES/personaforge-1.0.1.tar.gz" README.md Makefile launcher.c packaging personaforge resources selinux tests -C "$(test -f LICENSE && echo . || echo ..)" LICENSE
 rpmbuild --define "_topdir $top" -bb packaging/personaforge.spec
 ```
 
