@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+build/
+rpmbuild/
+*.rpm
+*.kdbx
+*.key
+*.pem
+*.pgp
+*.rev
+*.secret*
+*-signing-private/
+.env*

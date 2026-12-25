@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=PersonaForge
+GenericName=Offline Identity Generator
+Comment=Generate identities and passwords and save them in encrypted KeePass files
+Exec=/usr/bin/personaforge
+Icon=personaforge
+Terminal=false
+Categories=Utility;GTK;
+Keywords=identity;password;username;generator;KeePass;
+StartupWMClass=personaforge

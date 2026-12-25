@@ -1,0 +1,63 @@
+Name:           personaforge
+Version:        1.0.1
+Release:        1%{?dist}
+Summary:        Local identity and password generator with encrypted KeePass export
+License:        LicenseRef-Private
+Source0:        %{name}-%{version}.tar.gz
+ExclusiveArch:  x86_64 aarch64
+
+BuildRequires:  gcc, make, libselinux-devel, libseccomp-devel
+BuildRequires:  checkpolicy, policycoreutils, desktop-file-utils
+BuildRequires:  python3, python3-pykeepass
+BuildRequires:  python3-gobject, python3-cairo, gtk4, libadwaita
+Requires:       python3 >= 3.14
+Requires:       python3-libs, python3-pykeepass, python3-gobject, python3-cairo
+Requires:       gtk4, libadwaita, adwaita-icon-theme
+Requires:       selinux-policy-targeted, policycoreutils
+Requires(post): policycoreutils, selinux-policy-targeted
+Requires(postun): policycoreutils
+
+%description
+Native GTK4 identity generator for Fedora Wayland desktops. Service-labelled
+accounts can be saved explicitly in a local encrypted KDBX history or exported
+one at a time. Requires enforcing SELinux. No network backend or online services.
+
+%prep
+%autosetup
+
+%build
+%set_build_flags
+%make_build
+
+%install
+%make_install
+
+%check
+%set_build_flags
+make check
+
+%post
+/usr/sbin/semodule -s targeted -X 200 -i %{_datadir}/selinux/packages/targeted/%{name}.pp || exit 1
+/usr/sbin/restorecon -F %{_bindir}/%{name} || exit 1
+
+%postun
+if [ "$1" -eq 0 ]; then
+    /usr/sbin/semodule -s targeted -X 200 -r %{name}
+fi
+
+%files
+%doc README.md
+%{_bindir}/%{name}
+%{_datadir}/personaforge/
+%{_datadir}/applications/personaforge.desktop
+%{_datadir}/icons/hicolor/scalable/apps/personaforge.svg
+%{_datadir}/selinux/packages/targeted/personaforge.pp
+
+%changelog
+* Fri Dec 25 2026 PersonaForge - 1.0.1-1
+- Enforce idle expiry on input and focus changes, release old dialog data
+- Retry clipboard clearing, disable KDBX Auto-Type, handle uncertain commits
+- Restrict process controls after startup
+
+* Fri Dec 25 2026 PersonaForge - 1.0.0-1
+- Initial local Fedora release

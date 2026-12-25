@@ -1,0 +1,2 @@
+/usr/bin/personaforge                    -- system_u:object_r:personaforge_exec_t:s0
+HOME_DIR/\.local/share/personaforge(/.*)?   system_u:object_r:personaforge_data_t:s0

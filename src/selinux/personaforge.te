@@ -1,0 +1,108 @@
+module personaforge 1.0;
+
+require {
+    role unconfined_r;
+    attribute file_type;
+    attribute exec_type;
+
+    type unconfined_t;
+    type root_t, bin_t, usr_t, etc_t, lib_t, var_t, fs_t;
+    type ld_so_t, ld_so_cache_t, textrel_shlib_t;
+    type fonts_t, fonts_cache_t, locale_t, passwd_file_t, cert_t;
+    type proc_t, sysfs_t, sysctl_t, sysctl_vm_t, sysctl_vm_overcommit_t;
+    type cpu_online_t, sysctl_crypto_t, selinux_config_t, security_t;
+    type device_t, null_device_t, urandom_device_t;
+    type var_run_t, user_tmp_t, tmpfs_t;
+    type home_root_t, user_home_dir_t, gconf_home_t, data_home_t;
+
+    class process { transition fork signal sigkill sigstop sigchld signull getattr getrlimit setrlimit getsched noatsecure siginh rlimitinh };
+    class process2 nnp_transition;
+    class file { entrypoint execute open create getattr setattr ioctl read write map link rename unlink };
+    class dir { open create getattr setattr ioctl read write search add_name remove_name lock };
+    class lnk_file { getattr read };
+    class chr_file { open getattr read write append ioctl };
+    class sock_file { getattr write };
+    class fifo_file { create getattr read write append ioctl };
+    class unix_stream_socket { create connect connectto getattr getopt setopt ioctl read write shutdown };
+    class fd use;
+    class filesystem { getattr associate };
+    class security compute_av;
+}
+
+# Deliberately omit the "domain" attribute. On Fedora it would grant
+# access to other IPC endpoints, including the system resolver.
+type personaforge_t;
+role unconfined_r types personaforge_t;
+type personaforge_exec_t, file_type, exec_type;
+type personaforge_data_t, file_type;
+type personaforge_shm_t, file_type;
+
+# Only native desktop launches from Fedora's default unconfined login.
+type_transition unconfined_t personaforge_exec_t:process personaforge_t;
+allow unconfined_t personaforge_exec_t:file { open getattr read map execute };
+allow unconfined_t personaforge_t:process { transition signal sigkill sigstop signull getattr };
+allow unconfined_t personaforge_t:process2 nnp_transition;
+# Keep secure execution, reset inherited handlers and limits. These three
+# denials are normal on every launch and require no corrective action.
+dontaudit unconfined_t personaforge_t:process { noatsecure siginh rlimitinh };
+# Let the desktop user confirm confinement with ps -Z. No ptrace grant.
+allow unconfined_t personaforge_t:dir { open getattr read search };
+allow unconfined_t personaforge_t:file { open getattr read };
+allow personaforge_t personaforge_exec_t:file { entrypoint open getattr read map execute };
+allow personaforge_t unconfined_t:process sigchld;
+allow personaforge_t self:process { fork signal signull getattr getrlimit setrlimit getsched };
+
+# Verify enforcing mode, domain and access-vector flags via libselinux.
+allow personaforge_t { security_t sysfs_t proc_t fs_t root_t }:filesystem getattr;
+allow personaforge_t security_t:dir { open getattr read search };
+allow personaforge_t security_t:file { open getattr read write };
+allow personaforge_t security_t:security compute_av;
+allow personaforge_t self:dir { search getattr };
+allow personaforge_t self:lnk_file { getattr read };
+allow personaforge_t self:file { open getattr read };
+allow personaforge_t { proc_t root_t bin_t var_t sysfs_t sysctl_t sysctl_crypto_t sysctl_vm_t device_t }:dir { search getattr };
+allow personaforge_t { proc_t root_t bin_t sysfs_t }:lnk_file { getattr read };
+allow personaforge_t { sysctl_vm_overcommit_t sysctl_crypto_t cpu_online_t }:file { getattr open read };
+allow personaforge_t null_device_t:chr_file { open getattr read write append ioctl };
+allow personaforge_t urandom_device_t:chr_file { open getattr read };
+
+# Dynamic loader, interpreter, system fonts, GI typelibs and GTK resources.
+# No execute_no_trans, executable writable files, or child entry points.
+allow personaforge_t { lib_t ld_so_t textrel_shlib_t }:file { open getattr read map execute };
+allow personaforge_t { lib_t ld_so_t textrel_shlib_t etc_t usr_t locale_t fonts_t fonts_cache_t selinux_config_t }:dir { search getattr open read ioctl };
+allow personaforge_t { lib_t ld_so_t textrel_shlib_t etc_t usr_t locale_t fonts_t fonts_cache_t selinux_config_t }:lnk_file { getattr read };
+allow personaforge_t { ld_so_cache_t etc_t usr_t locale_t fonts_t fonts_cache_t passwd_file_t selinux_config_t }:file { open getattr read map };
+allow personaforge_t cert_t:dir { search getattr open read };
+allow personaforge_t cert_t:file { open getattr read };
+allow personaforge_t cert_t:lnk_file { getattr read };
+# Fontconfig probes the home directory for a writable cache. Keep write
+# access denied without emitting an alert for each failed probe.
+dontaudit personaforge_t user_home_dir_t:dir write;
+
+# The launcher makes one local compositor connection before seccomp
+# forbids further sockets / connects. No IP, DNS, D-Bus or X11 grants.
+allow personaforge_t { var_run_t user_tmp_t }:dir { search getattr };
+allow personaforge_t user_tmp_t:sock_file { getattr write };
+allow personaforge_t self:unix_stream_socket { create connect getattr getopt setopt ioctl read write shutdown };
+allow personaforge_t unconfined_t:unix_stream_socket connectto;
+
+# The compositor and clipboard transfer file descriptors via SCM_RIGHTS.
+# Received regular files (e.g. the keyboard map) cannot be opened by path.
+allow personaforge_t unconfined_t:fd use;
+allow unconfined_t personaforge_t:fd use;
+allow personaforge_t self:fifo_file { create getattr read write append ioctl };
+allow personaforge_t unconfined_t:fifo_file { getattr read write append ioctl };
+allow unconfined_t personaforge_t:fifo_file { getattr read write append ioctl };
+# An incoming memfd can be O_RDWR even for a read-only keyboard map.
+allow personaforge_t { user_tmp_t tmpfs_t }:file { getattr read write map };
+type_transition personaforge_t tmpfs_t:file personaforge_shm_t;
+allow personaforge_shm_t tmpfs_t:filesystem associate;
+allow personaforge_t personaforge_shm_t:file { create open getattr setattr read write map };
+
+# Name-based transition permits creating only the app's directory.
+# No read, create or overwrite permission on ordinary home files.
+allow personaforge_t { home_root_t user_home_dir_t gconf_home_t }:dir { getattr search };
+allow personaforge_t data_home_t:dir { getattr search write add_name };
+type_transition personaforge_t data_home_t:dir personaforge_data_t "personaforge";
+allow personaforge_t personaforge_data_t:dir { create open getattr setattr search read write add_name remove_name lock };
+allow personaforge_t personaforge_data_t:file { create open getattr setattr read write link rename unlink };
