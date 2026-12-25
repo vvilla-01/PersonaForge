@@ -3,7 +3,7 @@ import unittest
 from datetime import date
 from unittest.mock import patch
 
-from personaforge import identity
+from personaforge import handles, identity
 
 
 def age(born, today):
@@ -52,13 +52,45 @@ class IdentityTests(unittest.TestCase):
                 self.assertEqual(age(youngest, today), 21)
 
     def test_password_rejects_missing_classes(self):
-        valid = "aB3!éÜ" + "x" * 22
+        valid = "aB3!éÜ" + "x" * 26
         for missing in ("a", "B", "3", "!", "é", "Ü"):
             invalid = valid.replace("x", "a").replace(missing, "7" if missing == "a" else "a")
             with self.subTest(missing=missing), patch.object(
                 identity.secrets, "choice", side_effect=invalid + valid
             ):
-                self.assertEqual(identity._password(), valid)
+                self.assertEqual(identity.new_password(), valid)
+
+    def test_uniform_password_draws_and_utf8_limit(self):
+        alphabet = identity._ALPHABET
+        self.assertEqual(len(set(alphabet)), len(alphabet))
+        self.assertEqual(len(alphabet), 156)
+        self.assertTrue(all(c.isprintable() and not c.isspace() for c in alphabet))
+        for char in alphabet:
+            candidate = "éA2!ay" + char * 25 + "Ü"
+            with patch.object(identity.secrets, "choice", side_effect=candidate) as choose:
+                self.assertEqual(identity.new_password(), candidate)
+                self.assertEqual(choose.call_count, 32)
+                self.assertTrue(all(call.args == (alphabet,) for call in choose.call_args_list))
+            self.assertLessEqual(len(candidate.encode("utf-8")), 64)
+
+    def test_username_uses_distinct_personal_and_unrelated_styles(self):
+        p = identity.Identity("Test", "Zoë", "Áine", "Sørensen", date(2003, 5, 8),
+                              "zoe03", "example", "New York", "New York", "Montréal",
+                              "Quebec", "Canada", ("Running",), ("Jazz",), "Woman")
+        self.assertEqual(handles._number(2003, 0), "03")
+        self.assertEqual(handles._number(1984, 17), "1984")
+        self.assertEqual(handles._number(1984, 90), "")
+        with patch.object(handles.secrets, "choice", side_effect=lambda values: values[0]):
+            self.assertEqual(handles._words(p, 0), ("zoe", "sorensen"))
+            self.assertEqual(handles._words(p, 78), ("zoe", "runs"))
+            self.assertEqual(handles._words(p, 95), ("blue", "fox"))
+            for born, place in ((0, "nyc"), (1, "montreal")):
+                with patch.object(handles.secrets, "randbelow", return_value=born):
+                    self.assertIn(place, handles._words(p, 67))
+        with patch.object(handles.secrets, "choice", side_effect=lambda values: values[-1]):
+            self.assertEqual(handles._words(p, 40), ("zs",))
+        with patch.object(identity, "username", side_effect=["Zoe03", "newname"]):
+            self.assertEqual(identity.new_username(p), "newname")
 
     def test_generated_fields(self):
         today = date(2026, 12, 25)
@@ -68,9 +100,14 @@ class IdentityTests(unittest.TestCase):
             self.assertEqual(len(entry.full_name.split()), 3)
             self.assertNotEqual(entry.first, entry.middle)
             self.assertIn(age(entry.birthday, today), range(21, 66))
-            self.assertRegex(entry.username, r"^[a-z]{6,10}[0-9]{6}$")
+            self.assertRegex(entry.username, r"^[A-Za-z][A-Za-z0-9]*(?:[._][A-Za-z0-9]+)*$")
+            self.assertIn(len(entry.username), range(5, 21))
+            for value in (entry.gender, entry.residence, entry.birthplace, *entry.hobbies,
+                          *entry.interests, entry.username):
+                self.assertTrue(value)
+                self.assertIn(value, entry.summary())
             password = entry.password
-            self.assertEqual(len(password), 28)
+            self.assertEqual(len(password), 32)
             self.assertTrue(password.isprintable())
             self.assertFalse(any(c.isspace() for c in password))
             for group in (string.ascii_lowercase, string.ascii_uppercase, string.digits, string.punctuation):

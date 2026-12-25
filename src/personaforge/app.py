@@ -14,7 +14,8 @@ gi.require_version("Adw", "1")
 gi.require_foreign("cairo")
 from gi.repository import Adw, Gdk, GLib, Gtk, Pango
 
-from .identity import clean_service, generate
+from .identity import clean_service, generate, new_password, new_username
+from .theme import follow_desktop
 from .vault import Vault, VaultError, export_entry
 
 VERTICAL = Gtk.Orientation.VERTICAL
@@ -114,7 +115,10 @@ def draw_lines(_area, cr, width, height):
 
 class Window(Adw.Window):
     def __init__(self, loop):
-        super().__init__(title="PersonaForge", default_width=532, default_height=546)
+        super().__init__(title="PersonaForge", default_width=568, default_height=638)
+        manager = Adw.StyleManager.get_default()
+        self._appearance(manager)
+        self._style_handler = manager.connect("notify::dark", self._appearance)
         self.loop = loop
         self.vault = None
         self.busy = False
@@ -146,6 +150,14 @@ class Window(Adw.Window):
         self.add_controller(keys)
         GLib.timeout_add_seconds(1, self._tick)
 
+    def _appearance(self, manager, *_):
+        # GTK media queries can report light even when Adwaita has applied
+        # the explicit dark scheme from Plasma.
+        if manager.get_dark():
+            self.add_css_class("pf-dark")
+        else:
+            self.remove_css_class("pf-dark")
+
     def _identity_page(self):
         header = Adw.HeaderBar(show_title=False, css_classes=["flat"])
         header.pack_start(box(Gtk.Image(icon_name="personaforge", pixel_size=24),
@@ -166,8 +178,8 @@ class Window(Adw.Window):
                                  hint="Generate a fresh identity (Ctrl+N)")
         service = box(self.service, self.new_button, gap=10)
         self.initials = Gtk.Label(css_classes=["monogram"], valign=CENTER)
-        self.full_name = label("", "name", ellipsize=Pango.EllipsizeMode.END)
-        self.birthday = label("", "birth")
+        self.full_name = label("", "name", wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR)
+        self.birthday = label("", "birth", wrap=True)
         profile = box(self.initials, box(self.full_name, self.birthday, vertical=True,
                                          gap=4, valign=CENTER), gap=15,
                       css_classes=["profile"])
@@ -176,36 +188,49 @@ class Window(Adw.Window):
                                    can_target=False)
         ornament.set_draw_func(draw_lines)
         band.add_overlay(ornament)
-        self.username = label("", "value", hexpand=True)
+        self.details = Gtk.Grid(row_spacing=10, column_spacing=22, css_classes=["details"])
+        self.fields = []
+        for i, title in enumerate(("Lives in", "Born in", "Hobbies", "Interests")):
+            key = label(title, "descriptor", valign=Gtk.Align.START)
+            value = label("", "detail-value", hexpand=True, wrap=True,
+                          wrap_mode=Pango.WrapMode.WORD_CHAR)
+            self.details.attach(key, 0, i, 1, 1)
+            self.details.attach(value, 1, i, 1, 1)
+            self.fields.append((key, value))
+        self.username = label("", "value", hexpand=True, wrap=True,
+                              wrap_mode=Pango.WrapMode.CHAR)
         self.password = label("", "value", hexpand=True, wrap=True,
                               wrap_mode=Pango.WrapMode.CHAR, width_chars=15)
         self.eye = button("", "view-reveal-symbolic", self._reveal, "flat",
                           hint="Show password for 15 seconds")
+        self.refresh_user = button("", "view-refresh-symbolic",
+                                   lambda: self._refresh("username"), "flat",
+                                   hint="Generate another username")
+        self.refresh_password = button("", "view-refresh-symbolic",
+                                       lambda: self._refresh("password"), "flat",
+                                       hint="Generate another password")
         account = box(box(label("Username", "field"), self.username, vertical=True, gap=3),
+                      self.refresh_user,
                       button("", "edit-copy-symbolic", lambda: self._copy("Username"),
                              "flat", hint="Copy username"), css_classes=["row"])
         secret = box(box(label("Password", "field"), self.password, vertical=True, gap=3),
-                     self.eye, css_classes=["row"])
+                     self.refresh_password, self.eye, css_classes=["row"])
         actions = box(button("Copy identity", "edit-copy-symbolic", lambda: self._copy("Identity"),
                              "action", "copy", expand=True,
-                             hint="Copy the name, birthday, username and service"),
+                             hint="Copy the profile, username and service without the password"),
                       button("Copy password", "dialog-password-symbolic",
                              lambda: self._copy("Password"), "action", "copy",
                              expand=True, hint="Copy only the password"),
                       gap=10, homogeneous=True, css_classes=["buttons"])
-        card = box(band, account, Gtk.Separator(margin_start=20, margin_end=20),
+        card = box(band, self.details, Gtk.Separator(margin_start=20, margin_end=20),
+                   account, Gtk.Separator(margin_start=20, margin_end=20),
                    secret, actions, vertical=True, css_classes=["card", "identity"],
                    overflow=Gtk.Overflow.HIDDEN)
         self.save = button("Save to history", "document-save-symbolic",
                            self._save, "flat", expand=True)
         export = button("Export to KeePass", "document-send-symbolic",
                         self._export, "flat", expand=True)
-        status = box(Gtk.Image.new_from_icon_name("security-high-symbolic"),
-                     label("Offline"), Gtk.Label(label="·"), gap=6, halign=CENTER,
-                     css_classes=["status"])
-        self.status = label()
-        status.append(self.status)
-        body = box(service, card, box(self.save, export, homogeneous=True), status,
+        body = box(service, card, box(self.save, export, homogeneous=True),
                    vertical=True, gap=14, css_classes=["body"])
         scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True,
                                    child=Adw.Clamp(child=body, maximum_size=560,
@@ -236,7 +261,17 @@ class Window(Adw.Window):
         self.full_name.set_tooltip_text(item.full_name)
         today, day = date.today(), item.birthday
         age = today.year - day.year - ((today.month, today.day) < (day.month, day.day))
-        self.birthday.set_text(f"{day:%B} {day.day}, {day.year}   ·   Age {age}")
+        subtitle = f"{day:%B} {day.day}, {day.year}   ·   Age {age}"
+        if item.gender:
+            subtitle += f"   ·   {item.gender}"
+        self.birthday.set_text(subtitle)
+        details = (item.residence, item.birthplace, ", ".join(item.hobbies),
+                   ", ".join(item.interests))
+        for (key, value), text in zip(self.fields, details, strict=True):
+            key.set_visible(bool(text))
+            value.set_visible(bool(text))
+            value.set_text(text)
+        self.details.set_visible(any(details))
         self.username.set_text(item.username)
         self._back()
 
@@ -247,7 +282,8 @@ class Window(Adw.Window):
         self.save.set_sensitive(not saved)
         self.lock_button.set_visible(self.vault is not None)
         self.service.set_editable(not saved)
-        self.status.set_text("Saved in encrypted history" if saved else "Not saved")
+        self.refresh_user.set_visible(not saved)
+        self.refresh_password.set_visible(not saved)
         self.new_button.grab_focus()
 
     def _new(self):
@@ -256,6 +292,18 @@ class Window(Adw.Window):
             self._show(generate(service))
         except ValueError as exc:
             self._message(str(exc))
+
+    def _refresh(self, field):
+        if self.busy or not self.service.get_editable():
+            return
+        self._hide_password()
+        self._clear_clipboard()
+        if field == "username":
+            self.current = replace(self.current, username=new_username(self.current))
+            self.username.set_text(self.current.username)
+        else:
+            self.current = replace(self.current, password=new_password())
+            self._message("New password generated")
 
     def _message(self, text):
         self.toast.add_toast(Adw.Toast(title=text, timeout=3, use_markup=False))
@@ -427,7 +475,11 @@ class Window(Adw.Window):
     def _save(self):
         item = self._item(require_service=True)
         if item:
-            self._open(lambda: self._work(lambda: self.vault.add(item), lambda _: self._show(item)))
+            def saved(_):
+                self._show(item)
+                self._message("Saved to encrypted history")
+
+            self._open(lambda: self._work(lambda: self.vault.add(item), saved))
 
     def _history(self):
         self._hide_password()
@@ -579,6 +631,7 @@ class Window(Adw.Window):
         self.clip.clear()
         if self.vault:
             self.vault.close()
+        Adw.StyleManager.get_default().disconnect(self._style_handler)
         self.loop.quit()
         return False
 
@@ -587,6 +640,7 @@ def run():
     GLib.set_prgname("personaforge")
     GLib.set_application_name("PersonaForge")
     Adw.init()
+    follow_desktop()
     css = Gtk.CssProvider()
     css.load_from_path(str(Path(__file__).with_name("style.css")))
     Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css,

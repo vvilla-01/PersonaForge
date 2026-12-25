@@ -6,13 +6,16 @@ DESTDIR ?=
 PREFIX = /usr
 
 .PHONY: all check install clean
-all: build/personaforge build/personaforge.pp
+all: build/personaforge build/personaforge-plasma build/personaforge.pp
 
 build:
 	mkdir -p $@
 
 build/personaforge: launcher.c | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(LDFLAGS) $(HARDEN) $(LDLIBS) -o $@
+
+build/personaforge-plasma: plasma.c | build
+	$(CC) $(CPPFLAGS) $(CFLAGS) $< $(LDFLAGS) $(HARDEN) -lselinux -o $@
 
 build/personaforge.pp: selinux/personaforge.te selinux/personaforge.fc | build
 	checkmodule -M -m -o build/personaforge.mod $<
@@ -27,6 +30,7 @@ check: all build/test-filter
 	python3 -B -m unittest discover -s tests -v
 
 install: all
+	install -Dm755 build/personaforge-plasma $(DESTDIR)$(PREFIX)/libexec/personaforge-plasma
 	install -Dm755 build/personaforge $(DESTDIR)$(PREFIX)/bin/personaforge
 	install -Dm644 build/personaforge.pp $(DESTDIR)$(PREFIX)/share/selinux/packages/targeted/personaforge.pp
 	install -Dm644 -t $(DESTDIR)$(PREFIX)/share/personaforge/personaforge personaforge/*.py personaforge/style.css

@@ -86,6 +86,58 @@ class LifetimeTests(unittest.TestCase):
                        for obj in gc.get_objects())
         self.assertEqual(retained, 0, "A plaintext account is still referenced")
 
+    def test_window_follows_color_changes(self):
+        manager = app.Adw.StyleManager.get_default()
+        original = manager.get_color_scheme()
+        self.addCleanup(manager.set_color_scheme, original)
+        for scheme in (app.Adw.ColorScheme.FORCE_DARK, app.Adw.ColorScheme.FORCE_LIGHT):
+            manager.set_color_scheme(scheme)
+            self.settle()
+            self.assertEqual(self.window.has_css_class("pf-dark"),
+                             scheme == app.Adw.ColorScheme.FORCE_DARK)
+
+    def test_profile_display_and_copy(self):
+        w = self.window
+        item = w.current
+        self.assertIn(item.gender, w.birthday.get_text())
+        self.assertEqual([v.get_text() for _, v in w.fields],
+                         [item.residence, item.birthplace, ", ".join(item.hobbies),
+                          ", ".join(item.interests)])
+        w.service.set_text("Example")
+        with patch.object(w.clip, "copy", return_value=True) as copied:
+            w._copy("Identity")
+            copied.assert_called_once_with(app.replace(item, service="Example").summary())
+            self.assertNotIn(item.password, copied.call_args.args[0])
+            w._copy("Password")
+            self.assertEqual(copied.call_args.args[0], item.password)
+        legacy = Identity("", item.first, item.middle, item.last, item.birthday,
+                          item.username, item.password)
+        w._show(legacy)
+        self.assertFalse(w.details.get_visible())
+        self.assertTrue(all(not v.get_text() for _, v in w.fields))
+
+    def test_refresh_only_unsaved_credentials(self):
+        w = self.window
+        w.service.set_text("Example")
+        original = w.current
+        w._reveal()
+        w.refresh_user.emit("clicked")
+        self.assertNotEqual(w.current.username, original.username)
+        self.assertEqual(app.replace(w.current, username=original.username), original)
+        self.assertFalse(w.reveal_until)
+        new_user = w.current
+        w.refresh_password.emit("clicked")
+        self.assertNotEqual(w.current.password, original.password)
+        self.assertEqual(app.replace(w.current, password=original.password), new_user)
+        self.assertEqual(w.service.get_text(), "Example")
+        self.saved()
+        saved = w.current
+        for button in (w.refresh_user, w.refresh_password):
+            self.assertFalse(button.get_visible())
+            button.emit("clicked")
+            self.assertEqual(w.current, saved)
+        w._lock()
+
     def test_lock_saved_identity(self):
         self.saved()
         self.window._reveal()

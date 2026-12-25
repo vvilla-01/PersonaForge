@@ -15,7 +15,11 @@ entry { min-height: 40px; border-radius: 10px; }
 .copy { background: alpha(#6775ed, .12); color: var(--accent-color); }
 .copy:hover { background: alpha(#6775ed, .2); }
 .copy:active { background: alpha(#6775ed, .29); }
-.status { font-size: 12px; opacity: .65; }
-@media (prefers-color-scheme: dark) {
-    window { --accent-color: #b7c1ff; }
-}
+.details { padding: 16px 20px; }
+.descriptor { opacity: .72; font-weight: 550; }
+.detail-value { font-weight: 450; }
+window.pf-dark { --accent-color: #c4ccff; --accent-bg-color: #535fd6; }
+.pf-dark .profile { background: alpha(#8995ff, .14); }
+.pf-dark .copy { background: alpha(#8995ff, .15); }
+.pf-dark .copy:hover { background: alpha(#8995ff, .24); }
+.pf-dark .copy:active { background: alpha(#8995ff, .32); }

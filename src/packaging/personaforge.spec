@@ -1,6 +1,6 @@
 Name:           personaforge
-Version:        1.0.1
-Release:        2%{?dist}
+Version:        1.1.0
+Release:        1%{?dist}
 Summary:        Local identity and password generator with encrypted KeePass export
 License:        Unlicense
 Source0:        %{name}-%{version}.tar.gz
@@ -38,7 +38,7 @@ make check
 
 %post
 /usr/sbin/semodule -s targeted -X 200 -i %{_datadir}/selinux/packages/targeted/%{name}.pp || exit 1
-/usr/sbin/restorecon -F %{_bindir}/%{name} || exit 1
+/usr/sbin/restorecon -F %{_bindir}/%{name} %{_libexecdir}/%{name}-plasma || exit 1
 
 %postun
 if [ "$1" -eq 0 ]; then
@@ -49,12 +49,19 @@ fi
 %license LICENSE
 %doc README.md
 %{_bindir}/%{name}
+%{_libexecdir}/%{name}-plasma
 %{_datadir}/personaforge/
 %{_datadir}/applications/personaforge.desktop
 %{_datadir}/icons/hicolor/scalable/apps/personaforge.svg
 %{_datadir}/selinux/packages/targeted/personaforge.pp
 
 %changelog
+* Fri Dec 25 2026 PersonaForge - 1.1.0-1
+- Add gender, locations, hobbies and interests to profiles and encrypted exports
+- Vary usernames, generate 32-character passwords, refresh draft credentials
+- Follow Plasma colors at startup and keep the compact layout
+- Confine the Plasma preference reader in a separate enforcing SELinux domain
+
 * Fri Dec 25 2026 PersonaForge - 1.0.1-2
 - Release under the Unlicense and install the license text.
 

@@ -1,4 +1,4 @@
-module personaforge 1.0;
+module personaforge 1.1;
 
 require {
     role unconfined_r;
@@ -13,17 +13,21 @@ require {
     type cpu_online_t, sysctl_crypto_t, selinux_config_t, security_t;
     type device_t, null_device_t, urandom_device_t;
     type var_run_t, user_tmp_t, tmpfs_t;
-    type home_root_t, user_home_dir_t, gconf_home_t, data_home_t;
+    type home_root_t, user_home_dir_t, gconf_home_t, data_home_t, config_home_t;
 
-    class process { transition fork signal sigkill sigstop sigchld signull getattr getrlimit setrlimit getsched noatsecure siginh rlimitinh };
+    class process { transition dyntransition ptrace execmem fork signal sigkill sigstop sigchld signull getattr getrlimit setrlimit getsched noatsecure siginh rlimitinh };
     class process2 nnp_transition;
-    class file { entrypoint execute open create getattr setattr ioctl read write map link rename unlink };
+    class file { entrypoint execute execute_no_trans open create getattr setattr ioctl read write append map link rename unlink };
     class dir { open create getattr setattr ioctl read write search add_name remove_name lock };
     class lnk_file { getattr read };
     class chr_file { open getattr read write append ioctl };
     class sock_file { getattr write };
     class fifo_file { create getattr read write append ioctl };
     class unix_stream_socket { create connect connectto getattr getopt setopt ioctl read write shutdown };
+    class unix_dgram_socket create;
+    class tcp_socket create;
+    class udp_socket create;
+    class rawip_socket create;
     class fd use;
     class filesystem { getattr associate };
     class security compute_av;
@@ -37,7 +41,43 @@ type personaforge_exec_t, file_type, exec_type;
 type personaforge_data_t, file_type;
 type personaforge_shm_t, file_type;
 
-# Only native desktop launches from Fedora's default unconfined login.
+# The desktop shortcut enters a short-lived domain before the main launcher.
+# Both transitions retain secure execution even when the caller uses NNP.
+type personaforge_theme_t;
+role unconfined_r types personaforge_theme_t;
+type personaforge_theme_exec_t, file_type, exec_type;
+type_transition unconfined_t personaforge_theme_exec_t:process personaforge_theme_t;
+allow unconfined_t personaforge_theme_exec_t:file { open getattr read map execute };
+allow unconfined_t personaforge_theme_t:process { transition signal sigkill sigstop signull getattr };
+allow unconfined_t personaforge_theme_t:process2 nnp_transition;
+dontaudit unconfined_t personaforge_theme_t:process { noatsecure siginh rlimitinh };
+allow personaforge_theme_t personaforge_theme_exec_t:file { entrypoint open getattr read map execute };
+allow personaforge_theme_t unconfined_t:process sigchld;
+# The kernel opens each executable before changing domains. Its loader
+# still needs that descriptor after transition. Object checks remain active.
+allow personaforge_theme_t unconfined_t:fd use;
+allow personaforge_t personaforge_theme_t:fd use;
+allow personaforge_theme_t self:process { getrlimit setrlimit };
+allow personaforge_theme_t device_t:dir search;
+allow personaforge_theme_t null_device_t:chr_file { open read write };
+type_transition personaforge_theme_t personaforge_exec_t:process personaforge_t;
+allow personaforge_theme_t personaforge_exec_t:file { open getattr read map execute };
+allow personaforge_theme_t personaforge_t:process transition;
+allow personaforge_theme_t personaforge_t:process2 nnp_transition;
+dontaudit personaforge_theme_t personaforge_t:process { noatsecure siginh rlimitinh };
+
+# The helper restricts opens to the two fixed settings paths. Fedora labels
+# both files config_home_t. Never give the GUI access to those settings.
+allow personaforge_theme_t { home_root_t user_home_dir_t config_home_t }:dir { search getattr };
+allow personaforge_theme_t config_home_t:file { open read getattr };
+allow personaforge_theme_t tmpfs_t:filesystem getattr;
+allow personaforge_theme_t { root_t bin_t usr_t etc_t lib_t ld_so_t proc_t sysfs_t selinux_config_t }:dir { search getattr };
+allow personaforge_theme_t { root_t lib_t ld_so_t proc_t sysfs_t }:lnk_file { getattr read };
+allow personaforge_theme_t { lib_t ld_so_t }:file { open getattr read map execute };
+allow personaforge_theme_t ld_so_cache_t:file { open getattr read map };
+allow personaforge_theme_t selinux_config_t:file { open getattr read };
+
+# Direct invocation bypasses only the optional presentation hint.
 type_transition unconfined_t personaforge_exec_t:process personaforge_t;
 allow unconfined_t personaforge_exec_t:file { open getattr read map execute };
 allow unconfined_t personaforge_t:process { transition signal sigkill sigstop signull getattr };
@@ -53,13 +93,13 @@ allow personaforge_t unconfined_t:process sigchld;
 allow personaforge_t self:process { fork signal signull getattr getrlimit setrlimit getsched };
 
 # Verify enforcing mode, domain and access-vector flags via libselinux.
-allow personaforge_t { security_t sysfs_t proc_t fs_t root_t }:filesystem getattr;
-allow personaforge_t security_t:dir { open getattr read search };
-allow personaforge_t security_t:file { open getattr read write };
-allow personaforge_t security_t:security compute_av;
-allow personaforge_t self:dir { search getattr };
-allow personaforge_t self:lnk_file { getattr read };
-allow personaforge_t self:file { open getattr read };
+allow { personaforge_t personaforge_theme_t } { security_t sysfs_t proc_t fs_t root_t }:filesystem getattr;
+allow { personaforge_t personaforge_theme_t } security_t:dir { open getattr read search };
+allow { personaforge_t personaforge_theme_t } security_t:file { open getattr read write };
+allow { personaforge_t personaforge_theme_t } security_t:security compute_av;
+allow { personaforge_t personaforge_theme_t } self:dir { search getattr };
+allow { personaforge_t personaforge_theme_t } self:lnk_file { getattr read };
+allow { personaforge_t personaforge_theme_t } self:file { open getattr read };
 allow personaforge_t { proc_t root_t bin_t var_t sysfs_t sysctl_t sysctl_crypto_t sysctl_vm_t device_t }:dir { search getattr };
 allow personaforge_t { proc_t root_t bin_t sysfs_t }:lnk_file { getattr read };
 allow personaforge_t { sysctl_vm_overcommit_t sysctl_crypto_t cpu_online_t }:file { getattr open read };
@@ -106,3 +146,14 @@ allow personaforge_t data_home_t:dir { getattr search write add_name };
 type_transition personaforge_t data_home_t:dir personaforge_data_t "personaforge";
 allow personaforge_t personaforge_data_t:dir { create open getattr setattr search read write add_name remove_name lock };
 allow personaforge_t personaforge_data_t:file { create open getattr setattr read write link rename unlink };
+
+# Enforce the split even if future rules grant permissions indirectly.
+neverallow personaforge_t config_home_t:file { open read write map };
+neverallow personaforge_theme_t personaforge_data_t:file *;
+neverallow personaforge_theme_t ~security_t:file { create write append setattr link rename unlink };
+neverallow personaforge_theme_t *:dir { create write setattr add_name remove_name };
+neverallow personaforge_theme_t ~personaforge_t:process transition;
+neverallow personaforge_theme_t *:unix_stream_socket *;
+neverallow { personaforge_t personaforge_theme_t } *:file execute_no_trans;
+neverallow { personaforge_t personaforge_theme_t } *:process { dyntransition ptrace execmem };
+neverallow { personaforge_t personaforge_theme_t } *:{ tcp_socket udp_socket rawip_socket unix_dgram_socket } *;

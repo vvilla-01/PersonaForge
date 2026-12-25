@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 from pykeepass import PyKeePass
 
-from personaforge.identity import generate
+from personaforge.identity import Identity, generate
 from personaforge.vault import UncertainWrite, Vault, VaultError, export_entry
 
 
@@ -103,6 +103,68 @@ class VaultTests(unittest.TestCase):
         db = PyKeePass(self.path, password=PASSPHRASE)
         self.assertEqual([entry.autotype_enabled for entry in db.entries], [False, False])
         self.assertEqual(db.entries[0].password, self.item.password)
+
+    def test_legacy_history_and_new_profile_coexist(self):
+        old = Identity("Older account", self.item.first, self.item.middle, self.item.last,
+                       self.item.birthday, self.item.username, self.item.password)
+        old_properties = {
+            "First name": old.first,
+            "Middle name": old.middle,
+            "Last name": old.last,
+            "Birthday": old.birthday.isoformat(),
+        }
+        vault = Vault.open(PASSPHRASE, create=True)
+        vault.add(old)
+        vault.close()
+        original = self.path.read_bytes()
+        db = PyKeePass(BytesIO(original), password=PASSPHRASE)
+        self.assertEqual(db.entries[0].custom_properties, old_properties)
+
+        vault = Vault.open(PASSPHRASE, create=False)
+        self.assertEqual(vault.entries(), [old])
+        self.assertEqual(self.path.read_bytes(), original)
+        vault.add(self.item)
+        vault.close()
+        vault = Vault.open(PASSPHRASE, create=False)
+        self.assertEqual(vault.entries(), [self.item, old])
+        path = export_entry(vault.entries()[1], PASSPHRASE)
+        db = PyKeePass(path, password=PASSPHRASE)
+        self.assertEqual(len(db.entries), 1)
+        self.assertEqual(db.entries[0].custom_properties, old_properties)
+        self.assertEqual(db.entries[0].notes, old.summary())
+        self.assertEqual(db.entries[0].password, old.password)
+
+    def test_profile_properties_in_history_and_export(self):
+        item = replace(self.item, city="Portland", state="Oregon", birth_city="San José",
+                       birth_state="California", birth_country="United States", gender="Female",
+                       hobbies=("Pen, ink & paper", "Baking"), interests=("Art", "Astronomy"))
+        vault = Vault.open(PASSPHRASE, create=True)
+        vault.add(item)
+        vault.close()
+        saved = Vault.open(PASSPHRASE, create=False).entries()
+        self.assertEqual(saved, [item])
+        for path in (self.path, export_entry(saved[0], PASSPHRASE)):
+            with self.subTest(path=path.name):
+                db = PyKeePass(path, password=PASSPHRASE)
+                self.assertEqual(len(db.entries), 1)
+                entry = db.entries[0]
+                self.assertEqual(entry.custom_properties, {
+                    "First name": item.first,
+                    "Middle name": item.middle,
+                    "Last name": item.last,
+                    "Birthday": item.birthday.isoformat(),
+                    "City": "Portland",
+                    "State": "Oregon",
+                    "Birth city": "San José",
+                    "Birth state": "California",
+                    "Birth country": "United States",
+                    "Gender": "Female",
+                    "Hobbies": "Pen, ink & paper\nBaking",
+                    "Interests": "Art\nAstronomy",
+                })
+                self.assertEqual(entry.notes, item.summary())
+                self.assertNotIn(item.password, entry.notes)
+                self.assertEqual(entry.password, item.password)
 
     def test_sync_failure_before_publish_keeps_session_and_original(self):
         vault = Vault.open(PASSPHRASE, create=True)
@@ -209,11 +271,15 @@ class VaultTests(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("keepassxc-cli"), "optional KeePassXC CLI")
     def test_keepassxc_interoperability(self):
-        item = replace(self.item, service="Test account")
+        item = replace(self.item, service="Test account", birth_city="Montréal",
+                       hobbies=("Aquariums", "Drawing"), gender="Male")
         path = export_entry(item, PASSPHRASE)
         result = subprocess.run(
             ["keepassxc-cli", "show", "-q", "-s", "-a", "UserName", "-a", "Password",
-             "-a", "Notes", path, item.service],
+             "-a", "Notes", "-a", "Birth city", "-a", "Hobbies", "-a", "Gender",
+             path, item.service],
             input=PASSPHRASE + "\n", capture_output=True, text=True, timeout=30, check=True,
         )
-        self.assertEqual(result.stdout.strip(), f"{item.username}\n{item.password}\n{item.summary()}")
+        expected = (item.username, item.password, item.summary(), item.birth_city,
+                    *item.hobbies, item.gender)
+        self.assertEqual(result.stdout.strip(), "\n".join(expected))

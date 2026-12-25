@@ -59,11 +59,17 @@ static bool display_setup(void)
         getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &peer, &len) || peer.uid != uid)
         return false;
     snprintf(number, sizeof(number), "%d", fd);
+    // Preserve only a boolean desktop hint. No theme names, paths or CSS.
+    const char *hint = getenv("PERSONAFORGE_DARK");
+    const char *dark = !hint ? NULL : !strcmp(hint, "1") ? "1" :
+                       !strcmp(hint, "0") ? "0" : NULL;
     char *saved_home = strdup(home);
     if (!saved_home || clearenv() || setenv("HOME", saved_home, 1) ||
         setenv("WAYLAND_SOCKET", number, 1) || setenv("XDG_RUNTIME_DIR", runtime, 1))
         return false;
     free(saved_home);
+    if (dark && setenv("PERSONAFORGE_DARK", dark, 1))
+        return false;
     // Keep GTK on the local, software-rendered backend. Avoid desktop plugins,
     // settings daemons, accessibility buses and user-writable module locations.
     const char *env[][2] = {

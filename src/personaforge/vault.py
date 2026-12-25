@@ -23,6 +23,17 @@ _MAX_BYTES = 16 * 1024 * 1024
 # KDBX stores memory in bytes. RFC 9106 section 7.4, second recommendation.
 _KDF = {"$UUID": kdf_uuids["argon2id"], "M": 64 * 1024**2, "I": 3, "P": 4, "V": 19}
 
+# Keep optional fields absent on records created before profiles were added.
+_PROFILE_FIELDS = {
+    "city": "City",
+    "state": "State",
+    "birth_city": "Birth city",
+    "birth_state": "Birth state",
+    "birth_country": "Birth country",
+    "gender": "Gender",
+}
+_PROFILE_LISTS = {"hobbies": "Hobbies", "interests": "Interests"}
+
 
 class VaultError(Exception):
     """A message safe to display. Never expose a library error containing data."""
@@ -172,14 +183,24 @@ def _append(db, identity):
     entry.set_custom_property("Middle name", identity.middle)
     entry.set_custom_property("Last name", identity.last)
     entry.set_custom_property("Birthday", identity.birthday.isoformat())
+    for attr, key in _PROFILE_FIELDS.items():
+        if value := getattr(identity, attr):
+            entry.set_custom_property(key, value)
+    # One item per line preserves commas in individual labels.
+    for attr, key in _PROFILE_LISTS.items():
+        if values := getattr(identity, attr):
+            entry.set_custom_property(key, "\n".join(values))
     db.root_group.append(entry)
 
 
 def _identity(entry):
     field = entry.get_custom_property
+    profile = {attr: field(key) or "" for attr, key in _PROFILE_FIELDS.items()}
+    for attr, key in _PROFILE_LISTS.items():
+        profile[attr] = tuple((field(key) or "").splitlines())
     item = Identity(clean_service(entry.title), field("First name"), field("Middle name"),
                     field("Last name"), date.fromisoformat(field("Birthday")),
-                    entry.username, entry.password)
+                    entry.username, entry.password, **profile)
     if not all((item.service, item.first, item.middle, item.last, item.username, item.password)):
         raise VaultError("Incomplete history record. Open a copy in KeePass.")
     return item
