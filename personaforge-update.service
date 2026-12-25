@@ -1,0 +1,10 @@
+[Unit]
+Description=Install available PersonaForge updates
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/usr/bin/personaforge
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/dnf5 -y --refresh --repo=personaforge --setopt=personaforge.skip_if_unavailable=0 upgrade --no-allow-downgrade personaforge
+TimeoutStartSec=30min

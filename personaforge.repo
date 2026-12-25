@@ -1,0 +1,13 @@
+[personaforge]
+name=PersonaForge for Fedora $releasever - $basearch
+baseurl=https://raw.githubusercontent.com/vvilla-01/PersonaForge/rpm/fedora/$releasever/$basearch/
+enabled=1
+includepkgs=personaforge
+gpgcheck=1
+pkg_gpgcheck=1
+repo_gpgcheck=1
+gpgkey=file:///etc/pki/rpm-gpg/PersonaForge-ML-DSA-87-Ed448.asc
+       file:///etc/pki/rpm-gpg/PersonaForge-Ed25519.asc
+sslverify=1
+metadata_expire=6h
+skip_if_unavailable=1
