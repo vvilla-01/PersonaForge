@@ -8,8 +8,8 @@ umask 077
 fail() { printf '%s\n' "$*" >&2; exit 1; }
 mode=${1:-install}
 case "$mode" in
-    --daily|--verify-only|install) ;;
-    *) fail "Use setup.sh [--daily | --verify-only]" ;;
+    --verify-only|install) ;;
+    *) fail "Use setup.sh [--verify-only]" ;;
 esac
 (( $# <= 1 )) || fail 'Too many arguments.'
 [[ $(uname -m) == x86_64 ]] || fail 'This release requires x86_64.'
@@ -24,7 +24,7 @@ if [[ $mode != --verify-only ]]; then
     command -v sudo >/dev/null || fail 'This setup needs sudo.'
 fi
 root=https://raw.githubusercontent.com/vvilla-01/PersonaForge/rpm
-file=personaforge-release-1-1.noarch.rpm
+file=personaforge-release-1-2.noarch.rpm
 ed=PersonaForge-Ed25519.asc
 hybrid=PersonaForge-ML-DSA-87-Ed448.asc
 pq=PersonaForge-ML-DSA-87.pem
@@ -39,7 +39,7 @@ sha256sum --strict --check - <<'HASHES'
 5f238f253a5078ec68e7a0e2a40e3dfd8524fbc6cf0b46020f6489d59c7fde7a  PersonaForge-ML-DSA-87.pem
 24f1151580b5e5392e1ab586a2121b2908460a495cb5e457e89045d536bc0234  PersonaForge-Ed25519.asc
 025e2d33b9cac5ed4ae3813a8dc786d26552157e77db89e3fecaefd998e2f702  PersonaForge-ML-DSA-87-Ed448.asc
-7f7214447f70fdf3cef8d233e8c5479a937958c32d18e14025dc6a0b7260ab58  personaforge-release-1-1.noarch.rpm
+b97c640016a9ec8f4e3f09029933e36f49d4caadfb80145883348e38cb901e25  personaforge-release-1-2.noarch.rpm
 HASHES
 openssl pkeyutl -verify -rawin -pubin -inkey "$pq" -in "$file" -sigfile "$file.mldsa87"
 backend_ready() {
@@ -66,14 +66,8 @@ if [[ $mode == --verify-only ]]; then exit 0; fi
 echo 'Enrolling both displayed PersonaForge signing keys in the system RPM database.'
 sudo rpmkeys --import "$tmp/$hybrid" "$tmp/$ed"
 sudo dnf5 --setopt=localpkg_gpgcheck=1 install "$tmp/$file"
-rpm -q --quiet personaforge-release || fail 'Repository installation did not complete.'
+rpm -q --quiet "${file%.rpm}" || fail 'Repository installation did not complete.'
 action=install
 if rpm -q --quiet personaforge; then action=upgrade; fi
 sudo dnf5 --refresh --setopt=personaforge.skip_if_unavailable=0 "$action" --from-repo=personaforge personaforge
 rpm -q personaforge
-if [[ $mode == --daily ]]; then
-    sudo systemctl daemon-reload
-    sudo systemctl enable --now personaforge-update.timer
-    systemctl is-active --quiet personaforge-update.timer
-    echo 'Daily PersonaForge updates are enabled.'
-fi
