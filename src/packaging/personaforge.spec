@@ -1,5 +1,5 @@
 Name:           personaforge
-Version:        1.1.2
+Version:        1.1.3
 Release:        1%{?dist}
 Summary:        Local identity and password generator with encrypted KeePass export
 License:        Unlicense
@@ -56,6 +56,9 @@ fi
 %{_datadir}/selinux/packages/targeted/personaforge.pp
 
 %changelog
+* Fri Dec 25 2026 PersonaForge - 1.1.3-1
+- Offer local ZIP codes in generated usernames using offline city and state tables.
+
 * Fri Dec 25 2026 PersonaForge - 1.1.2-1
 - Choose names by birthplace and generation, add careers, education, titles and suffixes.
 

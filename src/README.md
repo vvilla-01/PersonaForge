@@ -1,6 +1,6 @@
 # Build PersonaForge
 
-[Signed release and verification](https://github.com/vvilla-01/PersonaForge/releases/tag/v1.1.2)
+[Signed release and verification](https://github.com/vvilla-01/PersonaForge/releases/tag/v1.1.3)
 
 Build and test as a regular user from the directory containing the Makefile.
 
@@ -8,7 +8,7 @@ Build and test as a regular user from the directory containing the Makefile.
 sudo dnf install rpm-build redhat-rpm-config gcc make libselinux-devel libseccomp-devel checkpolicy policycoreutils desktop-file-utils python3-pykeepass python3-gobject python3-cairo gtk4 libadwaita
 top="$PWD/rpmbuild"
 mkdir -p "$top/SOURCES"
-tar --transform='s,^,personaforge-1.1.2/,' -czf "$top/SOURCES/personaforge-1.1.2.tar.gz" README.md Makefile launcher.c plasma.c packaging personaforge resources selinux tests -C "$(test -f LICENSE && echo . || echo ..)" LICENSE
+tar --transform='s,^,personaforge-1.1.3/,' -czf "$top/SOURCES/personaforge-1.1.3.tar.gz" README.md Makefile launcher.c plasma.c packaging personaforge resources selinux tests -C "$(test -f LICENSE && echo . || echo ..)" LICENSE
 rpmbuild --define "_topdir $top" -bb packaging/personaforge.spec
 ```
 
@@ -50,3 +50,9 @@ The application combines individual name components from local lists. The birthp
 The `personaforge/names_*.py` modules include source links for the individual regions and notes on curation. The reference material retains its applicable terms. The code is released under the Unlicense.
 
 Career and education combinations draw on [BLS training assignments](https://www.bls.gov/emp/tables/education-and-training-by-occupation.htm). Some hobbies are chosen to relate to the profession. The program generates fictional combinations. It cannot verify credentials or the availability of usernames.
+
+## Location hints in usernames
+
+Some suggestions end in a three-digit area code or a five-digit ZIP code from the fictional U.S. residence or birthplace. A place named in the username limits the choice to that location. ZIP codes retain leading zeros. Each city has a small local list of examples, with no street addresses or runtime lookups. See `personaforge/zip_codes.py` for the data sources.
+
+Use the refresh button next to the username to change it without changing the rest of the draft. Existing usernames are preserved. Passwords are generated independently.

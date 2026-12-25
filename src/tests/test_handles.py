@@ -6,6 +6,7 @@ from unittest.mock import patch
 from personaforge import handles, profiles
 from personaforge.area_codes import area_code
 from personaforge.identity import Identity
+from personaforge.zip_codes import _US_ZIPS, zip_codes
 
 
 class HandleTests(unittest.TestCase):
@@ -73,6 +74,65 @@ class HandleTests(unittest.TestCase):
         self.assertEqual(handles._local_code(replace(self.profile, city="")), "")
         self.assertEqual(handles._local_code(replace(person, birth_country="Canada")), "954")
 
+    def test_zip_coverage_and_format(self):
+        places = {(city, state) for city, state, _ in profiles._US}
+        self.assertEqual({(city, state) for state, cities in _US_ZIPS.items()
+                          for city in cities}, places)
+        for city, state in places:
+            with self.subTest(city=city, state=state):
+                codes = zip_codes(city, state)
+                self.assertTrue(codes)
+                self.assertEqual(len(set(codes)), len(codes))
+                for code in codes:
+                    self.assertRegex(code, r"^[0-9]{5}$")
+                    self.assertNotEqual(code, "00000")
+        for city, state in (("Seattle", "Florida"), ("Portland", "Maine"),
+                            ("London", "England"), ("", "")):
+            self.assertEqual(zip_codes(city, state), ())
+
+    def test_zip_matches_the_city_in_the_handle(self):
+        person = replace(self.profile, birth_city="Seattle", birth_state="Washington",
+                         birth_country="United States")
+        home, birth = zip_codes(person.city, person.state), zip_codes("Seattle", "Washington")
+        with patch.object(handles.secrets, "randbelow", return_value=74):
+            for words in (("zoe", "from", "sea"), ("sea", "lee"), ("zal", "sea")):
+                self.assertIn(handles._suffix(person, words, 67, 1984), birth)
+            for words in (("zoe", "in", "ftl"), ("ftl", "zoe"), ("zl", "ftl")):
+                self.assertIn(handles._suffix(person, words, 67, 1984), home)
+        with patch.object(handles.secrets, "choice", side_effect=lambda values: values[-1]):
+            self.assertEqual(handles._local_code(person, postal=True), birth[-1])
+            self.assertEqual(handles._local_code(self.profile, postal=True), home[-1])
+
+    def test_no_zip_for_unavailable_or_ambiguous_location(self):
+        unknown = replace(self.profile, state="Georgia")
+        for person, tags in ((self.profile, ("zoe", "from", "bh")),
+                             (self.profile, ("ftl", "bh")), (unknown, ()),
+                             (replace(self.profile, city=""), ()),
+                             (replace(self.profile, city="", birth_city="Seattle",
+                                      birth_state="Washington", birth_country="Canada"), ())):
+            self.assertEqual(handles._local_code(person, tags, postal=True), "")
+        with (patch.object(handles.secrets, "randbelow", return_value=85),
+              patch.object(handles, "_random_digits", return_value="6351")):
+            self.assertEqual(handles._suffix(self.profile, ("zoe", "bh"), 67, 1984), "6351")
+            self.assertEqual(handles._suffix(unknown, ("zoe", "lee"), 10, 1984), "6351")
+            self.assertEqual(handles._suffix(self.profile, ("quiet", "fox"), 92, 1984), "6351")
+
+    def test_full_username_preserves_leading_zero_and_switches_suffix_on_reroll(self):
+        person = Identity("Site", "Anna", "Lee", "Clark", self.birthday, "a.clark1984",
+                          "example", "Boston", "Massachusetts")
+        code = zip_codes(person.city, person.state)[0]
+        self.assertTrue(code.startswith("0"))
+        with (patch.object(handles, "_words", return_value=("anna", "reads")),
+              patch.object(handles.secrets, "randbelow", side_effect=(78, 85, 1, 1)),
+              patch.object(handles.secrets, "choice", side_effect=lambda values: values[0])):
+            self.assertEqual(handles.username(person, self.birthday), "annareads" + code)
+        reroll = replace(person, username="annareads" + code)
+        with (patch.object(handles, "_words", return_value=("anna", "clark")),
+              patch.object(handles.secrets, "randbelow", side_effect=(1, 74, 1, 86, 1, 1)),
+              patch.object(handles.secrets, "choice", side_effect=lambda values: values[0])):
+            self.assertEqual(handles.username(reroll, self.birthday),
+                             "annaclark" + area_code(person.city, person.state))
+
     def test_suffix_classes(self):
         with (patch.object(handles, "_random_digits", return_value="6351"),
               patch.object(handles.secrets, "randbelow", side_effect=(0, 0, 17, 91, 91))):
@@ -84,8 +144,7 @@ class HandleTests(unittest.TestCase):
             self.assertEqual(handles._suffix(self.profile, ("quiet", "fox"), 92, 1984), "6351")
 
     def test_random_suffix_avoids_simple_runs_and_unrelated_years(self):
-        with (patch.object(handles.secrets, "choice", return_value=1000),
-              patch.object(handles.secrets, "randbelow", side_effect=(111, 234, 987, 1001, 3321, 4857))):
+        with patch.object(handles.secrets, "randbelow", side_effect=(111, 234, 987, 1001, 3321, 4857)):
             self.assertEqual(handles._random_digits(), "5857")
 
     def test_regeneration_replaces_both_stem_and_suffix(self):
@@ -122,5 +181,7 @@ class HandleTests(unittest.TestCase):
                     self.assertEqual(number, "84")
                 elif len(number) == 3:
                     self.assertEqual(number, area_code(person.city, person.state))
+                elif len(number) == 5:
+                    self.assertIn(number, zip_codes(person.city, person.state))
                 elif 1900 <= int(number) < 2100:
                     self.assertEqual(number, "1984")

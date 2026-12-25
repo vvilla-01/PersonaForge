@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from .area_codes import area_code
 from .profiles import Profile, place_token
+from .zip_codes import zip_codes
 
 if TYPE_CHECKING:
     from .identity import Identity
@@ -153,10 +154,9 @@ def _words(p: Profile | Identity, style: int) -> tuple[str, ...]:
 
 
 def _random_digits() -> str:
-    """Reserve three digits for local codes and year-like endings for birthdays."""
-    low = secrets.choice((1000, 1000, 1000, 10000))
+    """Reserve three digits for area codes and five for matching ZIP codes."""
     while True:
-        number = low + secrets.randbelow(9 * low)
+        number = 1000 + secrets.randbelow(9000)
         if 1900 <= number < 2100:
             continue
         value = str(number)
@@ -170,18 +170,30 @@ def _number(year: int, draw: int) -> str:
         return f"{year % 100:02d}"
     if draw < 33:
         return str(year)
-    if draw < 86:
+    if draw < 74:
         return _random_digits()
     return ""
 
 
-def _local_code(p: Profile | Identity, tags: tuple[str, ...] = ()) -> str:
-    places = [(p.city, p.state)]
-    if p.birth_country == "United States":
-        places.append((p.birth_city, p.birth_state))
-    # When a handle names a place, the code should belong to that place.
-    codes = [code for city, state in places
-             if (not tags or place_token(city) in tags) and (code := area_code(city, state))]
+def _local_code(p: Profile | Identity, tags: tuple[str, ...] = (), *, postal: bool = False) -> str:
+    home = (p.city, p.state)
+    birth = (p.birth_city, p.birth_state)
+    places = [home]
+    if p.birth_country == "United States" and birth != home:
+        places.append(birth)
+    if tags:
+        # A name or initials can also spell a place token. Do not silently
+        # attach a home code to a foreign or ambiguous birthplace tag.
+        matches = {place for place in (home, birth)
+                   if place[0] and place_token(place[0]) in tags}
+        if len(matches) != 1:
+            return ""
+        places = [place for place in places if place in matches]
+    # Choose the city first so larger ZIP lists don't bias the location.
+    if postal:
+        groups = [codes for place in places if (codes := zip_codes(*place))]
+        return secrets.choice(secrets.choice(groups)) if groups else ""
+    codes = [code for place in places if (code := area_code(*place))]
     return secrets.choice(codes) if codes else ""
 
 
@@ -189,9 +201,11 @@ def _suffix(p: Profile | Identity, words: tuple[str, ...], style: int, year: int
     if style >= 88:
         # Keep unrelated aliases independent of personal details.
         return _random_digits()
-    number = _number(year, secrets.randbelow(100))
+    draw = secrets.randbelow(100)
+    number = _number(year, draw)
     if not number:
-        number = _local_code(p, words if 62 <= style < 76 else ())
+        # 74–85 request a ZIP. Keep 86–99 for the original area code option.
+        number = _local_code(p, words if 62 <= style < 76 else (), postal=draw < 86)
     # A two-digit birth year is more distinctive following a three-part stem.
     if not number or (len(number) == 2 and len(words) < 3):
         return _random_digits()
