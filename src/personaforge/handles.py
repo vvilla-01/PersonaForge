@@ -210,14 +210,14 @@ def _suffix(p: Profile | Identity, words: tuple[str, ...], style: int, year: int
         # Keep unrelated aliases independent of personal details.
         return _random_digits()
     draw = secrets.randbelow(100)
-    number = _number(year, draw)
-    if not number:
+    suffix = _number(year, draw)
+    if not suffix:
         # 74–85 request a complete postal code, 86–99 a telephone area code.
-        number = _local_code(p, words if 62 <= style < 76 else (), postal=draw < 86)
+        suffix = _local_code(p, words if 62 <= style < 76 else (), postal=draw < 86)
     # A two-digit birth year is more distinctive following a three-part stem.
-    if not number or (draw < 16 and len(words) < 3):
+    if not suffix or (draw < 16 and len(words) < 3):
         return _random_digits()
-    return number
+    return suffix
 
 
 def _word_handle(p: Profile | Identity) -> str:
@@ -243,7 +243,15 @@ def username(profile: Profile | Identity, birthday: date) -> str:
     """Generate an offline suggestion. Availability can only be checked by the site."""
     previous = getattr(profile, "username", "")
     old_stem = previous.rstrip("0123456789")
-    old_number = previous[len(old_stem):]
+    # Postcodes may end in letters or a single digit. Recognize the whole
+    # suffix on refresh so both the stem and the suffix change together.
+    if previous and " " in profile.birth_zip:
+        for code in local_codes(profile.birth_city, profile.birth_state, profile.birth_country,
+                                profile.birth_zip, postal=True):
+            if previous.casefold().endswith(code.casefold()):
+                old_stem = previous[:-len(code)]
+                break
+    old_suffix = previous[len(old_stem):].casefold()
     old_letters = _letters(old_stem)
     while True:
         style = secrets.randbelow(120)
@@ -255,8 +263,8 @@ def username(profile: Profile | Identity, birthday: date) -> str:
         words = _words(profile, style)
         if len(set(words)) < len(words) or "".join(words) == old_letters:
             continue
-        number = _suffix(profile, words, style, birthday.year)
-        if number == old_number:
+        suffix = _suffix(profile, words, style, birthday.year)
+        if suffix.casefold() == old_suffix:
             continue
         separator = secrets.choice(("", "", "", "", "", "_", "_", "."))
         # Give short initials next to place/hobby tags a visible word boundary.
@@ -269,6 +277,6 @@ def username(profile: Profile | Identity, birthday: date) -> str:
         stem = separator.join(words)
         if not separator and secrets.randbelow(7) == 0:
             stem += "_"
-        handle = stem + number
+        handle = stem + suffix
         if 9 <= len(handle) <= 20:
             return handle

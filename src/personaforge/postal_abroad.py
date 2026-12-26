@@ -123,13 +123,13 @@ def is_postal_area(city: str, state: str, country: str, code: str) -> bool:
 def local_codes(city: str, state: str, country: str, code: str, *, postal: bool) -> tuple[str, ...]:
     """A partial area is useful for phone geography but never a delivery code."""
     if country in _UNIT_COUNTRIES:
-        # Keep numeric username suffixes numeric. Do not truncate a full
-        # alphanumeric postcode or borrow the phone prefix of a nearby unit.
-        if postal or len(code.partition(" ")[2]) != 3:
+        # Validate the complete, spaced unit against this locality before
+        # removing the space for a username. Never expand a saved area.
+        if len(code.partition(" ")[2]) != 3:
             return ()
         for phones, endings in _groups(city, state, country).get(code[:-2], ()):
             if "," + code[-2:] + "," in "," + endings + ",":
-                return tuple(phones.split(","))
+                return (code.replace(" ", ""),) if postal else tuple(phones.split(","))
         return ()
     partial, phones = _entry(city, state, country, code)
     if not phones:

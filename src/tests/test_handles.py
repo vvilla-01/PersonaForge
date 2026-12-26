@@ -150,6 +150,37 @@ class HandleTests(unittest.TestCase):
             self.assertEqual(handles.username(reroll, self.birthday),
                              "annaclark" + area_codes(person.city, person.state, code)[0])
 
+    def test_compact_postcode_is_complete_and_refresh_changes_stem_and_suffix(self):
+        for city, region, country, code, compact in (
+                ("Toronto", "Ontario", "Canada", "M5V 2T6", "M5V2T6"),
+                ("London", "England", "United Kingdom", "WC1H 9AA", "WC1H9AA"),
+                ("Glasgow", "Scotland", "United Kingdom", "G1 1AB", "G11AB"),
+                ("Aghalee", "Northern Ireland", "United Kingdom", "BT67 0DD", "BT670DD")):
+            with self.subTest(city=city):
+                item = Identity("Site", "Anna", "Lee", "Clark", self.birthday, "a.clark1984",
+                                "example", "Boston", "Massachusetts", city, region, country,
+                                residence_zip="02116", birth_zip=code)
+
+                def choose(values):
+                    return compact if compact in values else values[0]
+
+                # Reject an overlength suggestion as a whole, then use a shorter stem.
+                with (patch.object(handles, "_words", side_effect=(
+                        ("alexandra", "travels"), ("anna", "reads"))),
+                      patch.object(handles.secrets, "randbelow", side_effect=(78, 74, 1, 1, 78, 85, 1, 1)),
+                      patch.object(handles.secrets, "choice", side_effect=choose)):
+                    username = handles.username(item, self.birthday)
+                self.assertEqual(username, "annareads" + compact)
+                self.assertEqual(item.birth_zip, code)
+                self.assertIn(code, item.summary())
+                # Reject the old stem and then the old suffix, even if it ends in letters.
+                with (patch.object(handles, "_words", side_effect=(
+                        ("anna", "reads"), ("anna", "clark"), ("lee", "draws"))),
+                      patch.object(handles.secrets, "randbelow", side_effect=(78, 78, 74, 78, 17, 1, 1)),
+                      patch.object(handles.secrets, "choice", side_effect=choose)):
+                    reroll = handles.username(replace(item, username=username), self.birthday)
+                self.assertEqual(reroll, "lee_draws1984")
+
     def test_suffix_classes(self):
         with (patch.object(handles, "_random_digits", return_value="6351"),
               patch.object(handles.secrets, "randbelow", side_effect=(0, 0, 17, 91, 91))):

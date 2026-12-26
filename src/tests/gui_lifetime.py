@@ -163,15 +163,22 @@ class LifetimeTests(unittest.TestCase):
         for city, region, country, code in (("Toronto", "Ontario", "Canada", "M5V 2T6"),
                                              ("London", "England", "United Kingdom", "WC1H 9AA")):
             item = app.replace(w.current, service="Books", birth_city=city, birth_state=region,
-                               birth_country=country, birth_zip=code)
+                               birth_country=country, birth_zip=code, username="zoe.draws1984")
             w._show(item)
-            w._refresh("username")
+            compact = code.replace(" ", "")
+            with (patch("personaforge.handles._words", return_value=("anna", "reads")),
+                  patch("personaforge.handles.secrets.randbelow", side_effect=(78, 74, 1, 1)),
+                  patch("personaforge.handles.secrets.choice",
+                        side_effect=lambda values: compact if compact in values else values[0])):
+                w._refresh("username")
+            self.assertEqual(w.username.get_text(), "annareads" + compact)
             expected = f"{city}, {region} {code}, {country}"
             self.assertEqual(w.fields[1][1].get_text(), expected)
             self.assertEqual(w.current.birth_zip, code)
             with patch.object(w.clip, "copy", return_value=True) as copied:
                 w._copy("Identity")
                 self.assertIn(expected, copied.call_args.args[0])
+                self.assertIn("annareads" + compact, copied.call_args.args[0])
                 self.assertNotIn(item.password, copied.call_args.args[0])
 
     def test_draft_name_menu(self):

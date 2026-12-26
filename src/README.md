@@ -1,6 +1,6 @@
 # Build PersonaForge
 
-[Signed release and verification](https://github.com/vvilla-01/PersonaForge/releases/tag/v1.3.1)
+[Signed release and verification](https://github.com/vvilla-01/PersonaForge/releases/tag/v1.3.2)
 
 Build and test as a regular user from the directory containing the Makefile.
 
@@ -8,7 +8,7 @@ Build and test as a regular user from the directory containing the Makefile.
 sudo dnf install rpm-build redhat-rpm-config gcc make libselinux-devel libseccomp-devel checkpolicy policycoreutils desktop-file-utils python3-pykeepass python3-gobject python3-cairo gtk4 libadwaita
 top="$PWD/rpmbuild"
 mkdir -p "$top/SOURCES"
-tar --transform='s,^,personaforge-1.3.1/,' -czf "$top/SOURCES/personaforge-1.3.1.tar.gz" README.md Makefile launcher.c plasma.c packaging personaforge resources selinux tests -C "$(test -f LICENSE && echo . || echo ..)" LICENSE
+tar --transform='s,^,personaforge-1.3.2/,' -czf "$top/SOURCES/personaforge-1.3.2.tar.gz" README.md Makefile launcher.c plasma.c packaging personaforge resources selinux tests -C "$(test -f LICENSE && echo . || echo ..)" LICENSE
 rpmbuild --define "_topdir $top" -bb packaging/personaforge.spec
 ```
 
@@ -55,7 +55,7 @@ Career and education combinations draw on [BLS training assignments](https://www
 
 Each new profile chooses a postal code for its U.S. residence and a local code or area for its birthplace. If both locations are the same city and state, they share one ZIP. The two values appear with the locations in the window, identity copy and KeePass notes. Saved and exported entries also have separate postal fields. Older records keep their previous details. The app does not infer a location from a username.
 
-A username can include the selected full postal code or a geographic telephone prefix. A place tag limits those choices to the named place. An ambiguous tag suppresses both options. Refreshing a username keeps the profile's postal values, including leading zeros. Hyphens in Brazilian CEPs are omitted in usernames. Postal suffixes stay numeric. Canadian and UK postcodes appear in full in profiles, copies and KeePass entries. Usernames can use the associated phone prefix. They never use fragments of an alphanumeric postcode. The generator can also choose unrelated digits or a birth year. Passwords are generated independently. All lookups run offline.
+A username can include the selected full postal code or a geographic telephone prefix. A place tag limits those choices to the named place. An ambiguous tag suppresses both options. Refreshing a username keeps the profile's postal values, including leading zeros. Hyphens in Brazilian CEPs are omitted in usernames. Canadian and UK postal codes keep their normal spacing in profiles, copies and KeePass fields. A username can end in the complete code without spaces, such as `M5V2T6` or `WC1H9AA`. Only codes matched to the selected birthplace are eligible. Older partial areas are excluded. A full postcode may identify a small area or building. Refresh the username to remove that clue. The generator can also choose unrelated digits or a birth year. Passwords are generated independently. All lookups run offline.
 
 ### Coverage and sources
 

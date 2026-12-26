@@ -67,8 +67,7 @@ class PostalTests(unittest.TestCase):
                 self.assertEqual(" area)" in entry.birthplace, partial)
                 words = ("zoe", "from", profiles.place_token(city, state))
                 entry = replace(entry, city="Seattle", state="Washington", residence_zip="98103")
-                digits = entry.birth_zip.replace("-", "")
-                expected = digits if digits.isdigit() and not partial else ""
+                expected = "" if partial else entry.birth_zip.replace("-", "").replace(" ", "")
                 self.assertEqual(handles._local_code(entry, words, postal=True), expected)
                 self.assertIn(handles._local_code(entry, words),
                               local_codes(city, state, country, entry.birth_zip, postal=False))
@@ -91,7 +90,7 @@ class PostalTests(unittest.TestCase):
                 self.assertEqual(is_postal_area(*place, code), area)
                 self.assertIn(phone, local_codes(*place, code, postal=False))
                 self.assertEqual(local_codes(*place, code, postal=True),
-                                 () if area or " " in code else (code.replace("-", ""),))
+                                 () if area else (code.replace("-", "").replace(" ", ""),))
                 for bad in ("", "0000000000", "|" + code, "~" + code):
                     self.assertFalse(local_codes(*place, bad, postal=False))
                 self.assertFalse(postal_codes(city, state, "../" + country))
@@ -110,10 +109,11 @@ class PostalTests(unittest.TestCase):
                 self.assertIn(sample, options)
                 self.assertNotIn(old, options)
                 self.assertIn(phone, local_codes(*place, sample, postal=False))
-                self.assertFalse(local_codes(*place, sample, postal=True))
+                self.assertEqual(local_codes(*place, sample, postal=True), (sample.replace(" ", ""),))
                 for wrong in (old, sample[:-1], sample[:-2] + "!!", sample.lower(),
                               sample.replace(" ", ""), sample + " ", sample[:-2] + ",,"):
                     self.assertFalse(local_codes(*place, wrong, postal=False))
+                    self.assertFalse(local_codes(*place, wrong, postal=True))
                 self.assertFalse(local_codes(city, "Elsewhere", country, sample, postal=False))
                 item = replace(identity.generate(), birth_city=city, birth_state=region,
                                birth_country=country, birth_zip=old)
@@ -135,6 +135,7 @@ class PostalTests(unittest.TestCase):
                 (("London", "Ontario", "Canada"), "WC1H 9AA"),
                 (("London", "England", "United Kingdom"), "CF10 1AA")):
             self.assertFalse(local_codes(*place, other, postal=False))
+            self.assertFalse(local_codes(*place, other, postal=True))
         self.assertEqual(random_postal_code("Missing", "England", "United Kingdom"), "")
 
     def test_foreign_location_tag_cannot_borrow_a_us_code(self):
@@ -146,6 +147,7 @@ class PostalTests(unittest.TestCase):
         self.assertFalse(handles._local_code(item, ("alex", "london"), postal=True))
         item = replace(item, city="Boston", state="Massachusetts", residence_zip="02116")
         self.assertEqual(handles._local_code(item, ("alex", "london")), "020")
+        self.assertEqual(handles._local_code(item, ("alex", "london"), postal=True), "WC1H9AA")
         self.assertEqual(handles._local_code(item, ("alex", "bos"), postal=True), "02116")
         self.assertFalse(handles._local_code(replace(item, birth_zip=""), ("alex", "london")))
 
