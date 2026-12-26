@@ -6,6 +6,7 @@ from datetime import date
 from typing import TYPE_CHECKING
 
 from .area_codes import area_codes
+from .careers import HANDLE_WORDS as _PROFESSIONS
 from .pastimes import HANDLE_WORDS as _THEMES
 from .postal_abroad import local_codes
 from .profiles import Profile, place_token
@@ -14,6 +15,10 @@ from .zip_codes import zip_codes
 if TYPE_CHECKING:
     from .identity import Identity
 
+
+# Reserve ten of the 120 style draws for job words. Unknown jobs fall
+# through to the ordinary name styles without inventing a profession.
+_JOB_STYLES = range(24, 34)
 
 # Familiar short forms are optional. Never guess a nickname by cutting off
 # arbitrary characters, especially for multipart or transliterated names.
@@ -82,6 +87,12 @@ def _words(p: Profile | Identity, style: int) -> tuple[str, ...]:
         name = secrets.choice(_SHORT[first].split())
     initials = first[0] + middle[0] + last[0]
     pair = first[0] + last[0]
+    if style in _JOB_STYLES:
+        options = _PROFESSIONS.get(p.profession)
+        if options:
+            word = secrets.choice(options)
+            return secrets.choice(((name, word), (last, word), (initials, word), (pair, word),
+                                   (word, name), (word, last), (name, middle[0], word)))
     if style < 34:
         return secrets.choice(((name, last), (name, last[0]), (first[0], last),
                                (first[0] + middle[0], last), (last, first[0]),
@@ -184,8 +195,11 @@ def _word_handle(p: Profile | Identity) -> str:
     tag = secrets.choice((first, last, first + middle[0] + last[0]))
     themes = [word for label in (*p.hobbies, *p.interests)
               for word in _THEMES.get(label.casefold(), "").split()]
-    if themes and secrets.randbelow(2):
-        words = (first, secrets.choice((last, middle)), secrets.choice(themes))
+    job_words = _PROFESSIONS.get(p.profession)
+    # Choose the source before the word, regardless of the number of hobbies.
+    options = job_words if job_words and (not themes or secrets.randbelow(5) == 0) else themes
+    if options and secrets.randbelow(2):
+        words = (first, secrets.choice((last, middle)), secrets.choice(options))
         split = 2
     else:
         left, right = _alias()
@@ -223,8 +237,9 @@ def username(profile: Profile | Identity, birthday: date) -> str:
         if suffix.casefold() == old_suffix:
             continue
         separator = secrets.choice(("", "", "", "", "", "_", "_", "."))
-        # Give short initials next to place/hobby tags a visible word boundary.
-        if 62 <= style < 88 and len(words) == 2 and min(map(len, words)) <= 3:
+        # Separate short initials from place, pastime and profession words.
+        tagged = style in _JOB_STYLES or 62 <= style < 88
+        if tagged and len(words) == 2 and min(map(len, words)) <= 3:
             separator = separator or secrets.choice(("_", "."))
         if secrets.randbelow(6) == 0:
             first, middle, last = (v[:1] for v in _handle_names(profile))

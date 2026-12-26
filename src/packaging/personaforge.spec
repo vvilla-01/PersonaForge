@@ -1,5 +1,5 @@
 Name:           personaforge
-Version:        1.3.4
+Version:        1.3.5
 Release:        1%{?dist}
 Summary:        Local identity and password generator with encrypted KeePass export
 # The code is Unlicense. Reference data credits are in README.md.
@@ -57,6 +57,9 @@ fi
 %{_datadir}/selinux/packages/targeted/personaforge.pp
 
 %changelog
+* Sat Dec 26 2026 PersonaForge - 1.3.5-1
+- Add optional profession words to new and refreshed usernames for all 231 jobs
+
 * Sat Dec 26 2026 PersonaForge - 1.3.4-1
 - Expand to 231 professions with age-specific education paths and related pastimes
 - Match doctoral titles to both profession and degree

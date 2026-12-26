@@ -3,9 +3,9 @@ from dataclasses import replace
 from datetime import date
 from unittest.mock import patch
 
-from personaforge import handles, profiles
+from personaforge import careers, handles, profiles
 from personaforge.area_codes import area_codes
-from personaforge.identity import Identity
+from personaforge.identity import Identity, new_username
 from personaforge.zip_codes import _PLACES, zip_codes
 
 
@@ -27,6 +27,54 @@ class HandleTests(unittest.TestCase):
                         self.assertRegex(word, r"^[a-z]{2,12}$")
                     with patch.object(handles.secrets, "choice", side_effect=lambda values: values[0]):
                         self.assertEqual(handles._words(person, 78), ("zoe", words[0]))
+
+    def test_all_professions_have_usable_username_words(self):
+        self.assertEqual(set(handles._PROFESSIONS), {c.profession for c in careers._CAREERS})
+        for path in careers._CAREERS:
+            self.assertEqual(handles._PROFESSIONS[path.profession], path.handle_words)
+        for job, options in handles._PROFESSIONS.items():
+            person = replace(self.profile, profession=job)
+            self.assertGreaterEqual(len(set(options)), 3)
+            self.assertEqual(len(options), len(set(options)))
+            for word in options:
+                with self.subTest(profession=job, word=word):
+                    self.assertRegex(word, r"^[a-z]{3,12}$")
+                    with patch.object(handles.secrets, "choice",
+                                      side_effect=lambda seq: word if seq is options else seq[0]):
+                        self.assertEqual(handles._words(person, 28), ("zoe", word))
+
+    def test_job_word_can_use_initials_and_a_local_suffix(self):
+        person = replace(self.profile, profession="Cartographer", city="Boston",
+                         state="Massachusetts", residence_zip="02116", birth_city="")
+        with (patch.object(handles.secrets, "randbelow", side_effect=(28, 74, 0)),
+              patch.object(handles.secrets, "choice", side_effect=lambda seq: (
+                  seq[2] if isinstance(seq[0], tuple) else seq[0]
+              ))):
+            self.assertEqual(handles.username(person, self.birthday), "ZAL_Maps02116")
+
+    def test_job_word_can_be_used_without_numbers(self):
+        person = replace(self.profile, first="Morgan", profession="Baker", hobbies=("Reading",))
+        with (patch.object(handles.secrets, "randbelow", side_effect=(105, 0, 1)),
+              patch.object(handles.secrets, "choice", side_effect=lambda seq: seq[0])):
+            self.assertEqual(handles.username(person, self.birthday), "morganlee_baker")
+
+    def test_job_word_refresh_rejects_repeated_stems_and_suffixes(self):
+        item = Identity("Site", "Zoë", "Anne", "Lee", self.birthday, "Zoe.Baker1984",
+                        "example", profession="Baker")
+        options = handles._PROFESSIONS[item.profession]
+        draws = iter(("baker", "bakes", "dough"))
+        with (patch.object(handles.secrets, "randbelow", side_effect=(28, 28, 17, 28, 40, 6321, 1)),
+              patch.object(handles.secrets, "choice",
+                           side_effect=lambda seq: next(draws) if seq is options else seq[0])):
+            self.assertEqual(new_username(item), "zoe_dough7321")
+
+    def test_unknown_professions_use_name_styles(self):
+        for title in ("", "Former Baker", "Private / employer #42"):
+            person = replace(self.profile, profession=title)
+            with (patch.object(handles, "_alias", return_value=("quiet", "pages")),
+                  patch.object(handles.secrets, "choice", side_effect=lambda seq: seq[0])):
+                self.assertEqual(handles._words(person, 28), ("zoe", "lee"))
+                self.assertEqual(handles._word_handle(person), "zoe_quietpages")
 
     def test_location_with_missing_fields(self):
         with patch.object(handles.secrets, "choice", side_effect=lambda values: values[-1]):
