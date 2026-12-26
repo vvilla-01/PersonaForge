@@ -158,6 +158,22 @@ class LifetimeTests(unittest.TestCase):
         self.assertEqual([v.get_text() for _, v in w.fields[:2]],
                          ["Boston, Massachusetts", "Seattle, Washington, United States"])
 
+    def test_full_birth_postcodes_survive_refresh_and_identity_copy(self):
+        w = self.window
+        for city, region, country, code in (("Toronto", "Ontario", "Canada", "M5V 2T6"),
+                                             ("London", "England", "United Kingdom", "WC1H 9AA")):
+            item = app.replace(w.current, service="Books", birth_city=city, birth_state=region,
+                               birth_country=country, birth_zip=code)
+            w._show(item)
+            w._refresh("username")
+            expected = f"{city}, {region} {code}, {country}"
+            self.assertEqual(w.fields[1][1].get_text(), expected)
+            self.assertEqual(w.current.birth_zip, code)
+            with patch.object(w.clip, "copy", return_value=True) as copied:
+                w._copy("Identity")
+                self.assertIn(expected, copied.call_args.args[0])
+                self.assertNotIn(item.password, copied.call_args.args[0])
+
     def test_draft_name_menu(self):
         w = self.window
         before = app.replace(w.current, gender="Woman", profession="Pediatrician",

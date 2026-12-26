@@ -4,7 +4,7 @@ from datetime import date
 from unittest.mock import patch
 
 from personaforge import handles, identity, profiles
-from personaforge.postal_abroad import is_postal_area, local_codes, postal_codes
+from personaforge.postal_abroad import is_postal_area, local_codes, postal_codes, random_postal_code
 from personaforge.area_codes import area_codes
 from personaforge.zip_codes import zip_codes
 
@@ -67,7 +67,8 @@ class PostalTests(unittest.TestCase):
                 self.assertEqual(" area)" in entry.birthplace, partial)
                 words = ("zoe", "from", profiles.place_token(city, state))
                 entry = replace(entry, city="Seattle", state="Washington", residence_zip="98103")
-                expected = "" if partial else entry.birth_zip.replace("-", "")
+                digits = entry.birth_zip.replace("-", "")
+                expected = digits if digits.isdigit() and not partial else ""
                 self.assertEqual(handles._local_code(entry, words, postal=True), expected)
                 self.assertIn(handles._local_code(entry, words),
                               local_codes(city, state, country, entry.birth_zip, postal=False))
@@ -75,8 +76,8 @@ class PostalTests(unittest.TestCase):
     def test_every_country_has_local_calling_codes(self):
         for country, state, city, code, phone, area in (
                 ("France", "Île-de-France", "Paris", "75001", "01", False),
-                ("United Kingdom", "Northern Ireland", "Belfast", "BT1", "028", True),
-                ("Canada", "Ontario", "Ottawa", "K1A", "613", True),
+                ("United Kingdom", "Northern Ireland", "Belfast", "BT1 1AA", "028", False),
+                ("Canada", "Ontario", "Ottawa", "K1B 0A2", "613", False),
                 ("Brazil", "Paraná", "Curitiba", "80010-020", "41", False),
                 ("Colombia", "Distrito Capital", "Bogotá", "110111", "601", False),
                 ("Mexico", "Oaxaca", "Oaxaca de Juárez", "68000", "951", False),
@@ -90,16 +91,57 @@ class PostalTests(unittest.TestCase):
                 self.assertEqual(is_postal_area(*place, code), area)
                 self.assertIn(phone, local_codes(*place, code, postal=False))
                 self.assertEqual(local_codes(*place, code, postal=True),
-                                 () if area else (code.replace("-", ""),))
+                                 () if area or " " in code else (code.replace("-", ""),))
                 for bad in ("", "0000000000", "|" + code, "~" + code):
                     self.assertFalse(local_codes(*place, bad, postal=False))
                 self.assertFalse(postal_codes(city, state, "../" + country))
 
+    def test_only_complete_units_are_drawn_and_legacy_areas_keep_their_label(self):
+        for country, region, city, old, sample, phone in (
+                ("Canada", "Ontario", "Toronto", "M5V", "M5V 2T6", "416"),
+                ("Canada", "Quebec", "Montréal", "H2Y", "H2Y 1C6", "514"),
+                ("United Kingdom", "England", "London", "WC1H 9", "WC1H 9AA", "020"),
+                ("United Kingdom", "Scotland", "Edinburgh", "EH1 1", "EH1 1AD", "0131"),
+                ("United Kingdom", "Wales", "Cardiff", "CF10 1", "CF10 1AA", "029"),
+                ("United Kingdom", "Northern Ireland", "Aghalee", "BT67", "BT67 0DD", "028")):
+            place = city, region, country
+            with self.subTest(place=place):
+                options = postal_codes(*place)
+                self.assertIn(sample, options)
+                self.assertNotIn(old, options)
+                self.assertIn(phone, local_codes(*place, sample, postal=False))
+                self.assertFalse(local_codes(*place, sample, postal=True))
+                for wrong in (old, sample[:-1], sample[:-2] + "!!", sample.lower(),
+                              sample.replace(" ", ""), sample + " ", sample[:-2] + ",,"):
+                    self.assertFalse(local_codes(*place, wrong, postal=False))
+                self.assertFalse(local_codes(city, "Elsewhere", country, sample, postal=False))
+                item = replace(identity.generate(), birth_city=city, birth_state=region,
+                               birth_country=country, birth_zip=old)
+                self.assertIn(f"({old} area)", item.birthplace)
+                for i in (0, len(options) // 2, len(options) - 1):
+                    with patch.object(profiles.secrets, "randbelow", return_value=i):
+                        self.assertEqual(random_postal_code(*place), options[i])
+                with patch.object(profiles, "_origin", return_value=place):
+                    new = identity.generate()
+                self.assertIn(new.birth_zip, options)
+                self.assertNotIn(" area)", new.birthplace)
+                self.assertIn(new.birth_zip, new.summary())
+                self.assertTrue(local_codes(*place, new.birth_zip, postal=False))
+
+    def test_unit_phones_require_the_exact_place_and_complete_code(self):
+        for place, other in (
+                (("Aghalee", "Northern Ireland", "United Kingdom"), "BT1 1AA"),
+                (("Toronto", "Ontario", "Canada"), "K1B 0A2"),
+                (("London", "Ontario", "Canada"), "WC1H 9AA"),
+                (("London", "England", "United Kingdom"), "CF10 1AA")):
+            self.assertFalse(local_codes(*place, other, postal=False))
+        self.assertEqual(random_postal_code("Missing", "England", "United Kingdom"), "")
+
     def test_foreign_location_tag_cannot_borrow_a_us_code(self):
         item = replace(identity.generate(), city="London", state="Ohio", residence_zip="43140",
                        birth_city="London", birth_state="England", birth_country="United Kingdom",
-                       birth_zip="WC1H 9")
-        self.assertIn("WC1H 9", postal_codes("London", "England", "United Kingdom"))
+                       birth_zip="WC1H 9AA")
+        self.assertIn("WC1H 9AA", postal_codes("London", "England", "United Kingdom"))
         self.assertFalse(handles._local_code(item, ("alex", "london")))
         self.assertFalse(handles._local_code(item, ("alex", "london"), postal=True))
         item = replace(item, city="Boston", state="Massachusetts", residence_zip="02116")

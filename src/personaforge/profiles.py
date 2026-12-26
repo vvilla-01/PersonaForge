@@ -9,7 +9,7 @@ from itertools import accumulate
 
 from .careers import career_for, name_parts
 from .naming import LOCAL_NAME_POOLS, name_for
-from .postal_abroad import postal_codes, random_birthplace
+from .postal_abroad import random_birthplace, random_postal_code
 from .zip_codes import cities, weight, zip_codes
 
 
@@ -240,12 +240,11 @@ def _postal_pair(city: str, state: str, birth_city: str, birth_state: str,
                  birth_country: str) -> tuple[str, str]:
     """Choose locations once. A shared hometown uses the same code in both rows."""
     home = secrets.choice(zip_codes(city, state))
-    if birth_country == "United States":
-        if (city, state) == (birth_city, birth_state):
-            return home, home
-        codes = zip_codes(birth_city, birth_state)
-    else:
-        codes = postal_codes(birth_city, birth_state, birth_country)
+    if birth_country != "United States":
+        return home, random_postal_code(birth_city, birth_state, birth_country)
+    if (city, state) == (birth_city, birth_state):
+        return home, home
+    codes = zip_codes(birth_city, birth_state)
     return home, secrets.choice(codes) if codes else ""
 
 
