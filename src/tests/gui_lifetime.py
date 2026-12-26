@@ -248,6 +248,27 @@ class LifetimeTests(unittest.TestCase):
         self.assertEqual(w.current, app.replace(before, prefix="", suffix=""))
         self.assertEqual(w.service.get_text(), "Books")
 
+    def test_title_edit_only_affects_the_next_username_draw(self):
+        w = self.window
+        before = app.replace(w.current, first="Morgan", middle="Anne", last="Stone",
+                             prefix="Ms.", suffix="", gender="Woman", pronouns="she/her",
+                             username="ms_morgan1984", profession="Barista",
+                             education="High school diploma")
+        w._show(before)
+        popover = w.name_menu.get_popover()
+        button = next(b for b in children(popover) if isinstance(b, app.Gtk.ToggleButton)
+                      and b.get_label() == "Mrs.")
+        button.emit("clicked")
+        w._set_pronouns("she/they")
+        edited = app.replace(before, prefix="Mrs.", pronouns="she/they")
+        self.assertEqual(w.current, edited)
+        self.assertEqual(w.username.get_text(), before.username)
+        with (patch("personaforge.handles.secrets.randbelow", side_effect=(116,)),
+              patch("personaforge.handles.secrets.choice", side_effect=lambda seq: seq[0])):
+            w._refresh("username")
+        self.assertEqual(w.current, app.replace(edited, username="mrs_morganstone"))
+        self.assertEqual(w.username.get_text(), w.current.username)
+
     def test_name_menu_eligibility_and_read_only_records(self):
         w = self.window
         before = app.replace(w.current, gender="Man", prefix="Mr.", suffix="",

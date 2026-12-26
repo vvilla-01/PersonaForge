@@ -6,10 +6,10 @@ from datetime import date
 from typing import TYPE_CHECKING
 
 from .area_codes import area_codes
-from .careers import HANDLE_WORDS as _PROFESSIONS
+from .careers import HANDLE_WORDS as _PROFESSIONS, SUFFIXES, prefixes
 from .pastimes import HANDLE_WORDS as _THEMES
 from .postal_abroad import local_codes
-from .profiles import Profile, place_token
+from .profiles import PRONOUNS, Profile, place_token
 from .studies import HANDLE_WORDS as _EDUCATION, StudyWords
 from .zip_codes import zip_codes
 
@@ -21,6 +21,12 @@ if TYPE_CHECKING:
 # fall through to name styles without making assumptions about a profile.
 _STUDY_STYLES = range(16, 24)
 _JOB_STYLES = range(24, 34)
+_PREFIX_STYLES = range(34, 37)
+_SUFFIX_STYLES = range(37, 40)
+_HOME_REGION = (52, 53)
+_BIRTH_REGION = (54, 55)
+_BIRTH_COUNTRY = 56
+_MONTH_DAY = 59
 
 # Familiar short forms are optional. Never guess a nickname by cutting off
 # arbitrary characters, especially for multipart or transliterated names.
@@ -85,7 +91,63 @@ def _study_options(study: StudyWords) -> tuple[str, ...]:
     return study.field if study.field and secrets.randbelow(3) else study.level
 
 
-def _words(p: Profile | Identity, style: int) -> tuple[str, ...]:
+# Only compact recognized public labels. In particular, do not treat an
+# arbitrary saved string as a title, pronoun set, gender or country.
+_GENDER_WORDS = {"Man": ("man", "guy"), "Woman": ("woman", "gal")}
+_PRONOUN_WORDS = {p: p.replace("/", "") if p != "it/its" else "its" for p in PRONOUNS}
+_COUNTRY_WORDS = {
+    "United States": "usa", "United Kingdom": "uk", "Canada": "canada",
+    "Australia": "australia", "Brazil": "brazil", "Colombia": "colombia",
+    "France": "france", "Mexico": "mexico", "Philippines": "ph", "Spain": "spain",
+}
+_MONTH_WORDS = (
+    ("jan", "january"), ("feb", "february"), ("mar", "march"), ("apr", "april"),
+    ("may",), ("jun", "june"), ("jul", "july"), ("aug", "august"),
+    ("sep", "september"), ("oct", "october"), ("nov", "november"), ("dec", "december"),
+)
+_REGION_SHORT = {
+    "District of Columbia": "dc", "Massachusetts": "mass", "Newfoundland and Labrador": "nl",
+    "New York": "ny", "California": "cali", "New Jersey": "jersey",
+    "Rio Grande do Sul": "rs", "Rio Grande do Norte": "rn", "Mato Grosso do Sul": "ms",
+}
+
+
+def _region_token(region: str) -> str:
+    return _REGION_SHORT.get(region) or place_token(region.replace("-", " "), "")
+
+
+def _name_marker(p: Profile | Identity, *, prefix: bool) -> str:
+    if prefix:
+        if (p.gender not in _GENDER_WORDS
+                or p.prefix not in prefixes(p.gender, p.profession, p.education)):
+            return ""
+        return _letters(p.prefix)
+    return _letters(p.suffix) if p.suffix in SUFFIXES else ""
+
+
+def _profile_word(p: Profile | Identity, style: int, birthday: date | None) -> str:
+    if style == 50 and p.gender in _GENDER_WORDS:
+        return secrets.choice(_GENDER_WORDS[p.gender])
+    if style == 51:
+        return _PRONOUN_WORDS.get(p.pronouns, "")
+    if style in _HOME_REGION and zip_codes(p.city, p.state):
+        return _region_token(p.state)
+    if style in _BIRTH_REGION:
+        if p.birth_country == "United States":
+            known = bool(zip_codes(p.birth_city, p.birth_state))
+        else:
+            known = bool(local_codes(p.birth_city, p.birth_state, p.birth_country,
+                                     p.birth_zip, postal=False))
+        if known:
+            return _region_token(p.birth_state)
+    if style == _BIRTH_COUNTRY:
+        return _COUNTRY_WORDS.get(p.birth_country, "")
+    if style in (57, 58) and birthday:
+        return secrets.choice(_MONTH_WORDS[birthday.month - 1])
+    return ""
+
+
+def _words(p: Profile | Identity, style: int, birthday: date | None = None) -> tuple[str, ...]:
     first, middle, last = _handle_names(p)
     if not first or not middle or not last:
         return _alias()
@@ -105,14 +167,24 @@ def _words(p: Profile | Identity, style: int) -> tuple[str, ...]:
         word = secrets.choice(options)
         return secrets.choice(((name, word), (last, word), (initials, word), (pair, word),
                                (word, name), (word, last), (name, middle[0], word)))
-    if style < 34:
+    if style < 34 or style == _MONTH_DAY:
         return secrets.choice(((name, last), (name, last[0]), (first[0], last),
                                (first[0] + middle[0], last), (last, first[0]),
                                (name, middle[0] + last[0]), (name, middle)))
+    if style in _PREFIX_STYLES or style in _SUFFIX_STYLES:
+        prefix = style in _PREFIX_STYLES
+        marker = _name_marker(p, prefix=prefix)
+        if marker:
+            parts = secrets.choice(((name,), (last,), (name, last), (first[0], last)))
+            return (marker, *parts) if prefix else (*parts, marker)
     if style < 50:
         return secrets.choice(((name, middle[0], last), (first[0], middle[0], last),
                                ("its", name, last[0]), (name, middle, last[0])))
     if style < 62:
+        word = _profile_word(p, style, birthday)
+        if word:
+            tag = secrets.choice((name, last, initials))
+            return secrets.choice(((tag, word), (word, tag), (name, last[0], word)))
         return secrets.choice((("its", name), ("hey", name), ("just", name),
                                ("this", "is", name), ("by", name), ("hello", name),
                                (name, "here"), (name, "online")))
@@ -156,12 +228,16 @@ def _number(year: int, draw: int) -> str:
     return ""
 
 
-def _local_code(p: Profile | Identity, tags: tuple[str, ...] = (), *, postal: bool = False) -> str:
+def _local_code(p: Profile | Identity, tags: tuple[str, ...] = (), *,
+                postal: bool = False, birthplace: bool | None = None) -> str:
     home = (p.city, p.state)
     birth = (p.birth_city, p.birth_state)
     places = {home: p.residence_zip}
     if birth != home:
         places[birth] = p.birth_zip
+    if birthplace is not None:
+        place = birth if birthplace else home
+        places = {place: places[place]}
     if tags:
         # A name or initials can also spell a place token. Do not silently
         # attach a home code to a foreign or ambiguous birthplace tag.
@@ -192,11 +268,28 @@ def _suffix(p: Profile | Identity, words: tuple[str, ...], style: int, year: int
     suffix = _number(year, draw)
     if not suffix:
         # 74–85 request a complete postal code, 86–99 a telephone area code.
-        suffix = _local_code(p, words if 62 <= style < 76 else (), postal=draw < 86)
+        # A state, region or country hint must use the same side of the
+        # profile for any ZIP, postal or phone code that follows it.
+        if style in _HOME_REGION or style in _BIRTH_REGION or style == _BIRTH_COUNTRY:
+            suffix = _local_code(p, postal=draw < 86, birthplace=style not in _HOME_REGION)
+        else:
+            suffix = _local_code(p, words if 62 <= style < 76 else (), postal=draw < 86)
     # A two-digit birth year is more distinctive following a three-part stem.
     if not suffix or (draw < 16 and len(words) < 3):
         return _random_digits()
     return suffix
+
+
+def _marked_handle(p: Profile | Identity, *, prefix: bool) -> str:
+    """Keep number-free titles and suffixes next to the correct end of the name."""
+    marker = _name_marker(p, prefix=prefix)
+    first, _, last = _handle_names(p)
+    if not marker or not first or not last or len({marker, first, last}) != 3:
+        return ""
+    if len(first + last + marker) < 12:
+        return ""
+    parts = (marker, first + last) if prefix else (first + last, marker)
+    return secrets.choice(("_", ".")).join(parts)
 
 
 def _word_handle(p: Profile | Identity) -> str:
@@ -244,24 +337,32 @@ def username(profile: Profile | Identity, birthday: date) -> str:
     while True:
         style = secrets.randbelow(120)
         if style >= 100:
-            handle = _word_handle(profile)
+            # Four of the number-free draws try the selected title or suffix.
+            # Missing or short names retain the other number-free styles.
+            handle = _marked_handle(profile, prefix=style < 118) if style >= 116 else ""
+            if not handle:
+                handle = _word_handle(profile)
             if handle and len(handle) <= 20 and _letters(handle) != old_letters:
                 return handle
             continue
-        words = _words(profile, style)
+        words = _words(profile, style, birthday)
         if len(set(words)) < len(words) or "".join(words) == old_letters:
             continue
-        suffix = _suffix(profile, words, style, birthday.year)
+        # MMDD replaces the numeric ending. Do not combine it with the year.
+        suffix = (f"{birthday.month:02d}{birthday.day:02d}" if style == _MONTH_DAY
+                  else _suffix(profile, words, style, birthday.year))
         if suffix.casefold() == old_suffix:
             continue
         separator = secrets.choice(("", "", "", "", "", "_", "_", "."))
-        # Separate short initials from place, pastime, job and study words.
-        tagged = style in _STUDY_STYLES or style in _JOB_STYLES or 62 <= style < 88
+        # Give short initials and markers a visible word boundary.
+        tagged = 16 <= style < 40 or 50 <= style < 59 or 62 <= style < 88
         if tagged and len(words) == 2 and min(map(len, words)) <= 3:
             separator = separator or secrets.choice(("_", "."))
         if secrets.randbelow(6) == 0:
             first, middle, last = (v[:1] for v in _handle_names(profile))
             initials = {first + middle, first + last, middle + last, first + middle + last}
+            if style in _SUFFIX_STYLES and profile.suffix in ("II", "III", "IV"):
+                initials.add(profile.suffix.lower())
             words = tuple(w.upper() if w in initials else w.capitalize() for w in words)
         stem = separator.join(words)
         if not separator and secrets.randbelow(7) == 0:

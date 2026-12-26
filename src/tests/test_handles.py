@@ -143,6 +143,88 @@ class HandleTests(unittest.TestCase):
               patch.object(handles.secrets, "choice", side_effect=lambda seq: seq[0])):
             self.assertEqual(new_username(item), "morganlee_bachelors")
 
+    def test_selected_titles_and_family_suffixes_keep_their_positions(self):
+        person = replace(self.profile, first="Morgan", last="Stone",
+                         profession="Dentist", education="Doctor of Dental Surgery (D.D.S.)")
+        for gender, title in (("Man", "Mr."), ("Woman", "Ms."), ("Woman", "Mrs."),
+                              ("Man", "Dr."), ("Woman", "Dr.")):
+            item = replace(person, prefix=title, gender=gender)
+            marker = title[:-1].lower()
+            with (self.subTest(title=title, gender=gender),
+                  patch.object(handles.secrets, "choice", side_effect=lambda seq: seq[0])):
+                self.assertEqual(handles._words(item, 34), (marker, "morgan"))
+                with patch.object(handles.secrets, "randbelow", side_effect=(116,)):
+                    self.assertEqual(handles.username(item, self.birthday), marker + "_morganstone")
+        for suffix in careers.SUFFIXES:
+            item = replace(person, suffix=suffix)
+            marker = suffix.rstrip(".").lower()
+            with (self.subTest(suffix=suffix),
+                  patch.object(handles.secrets, "choice", side_effect=lambda seq: seq[0])):
+                self.assertEqual(handles._words(item, 37), ("morgan", marker))
+                with patch.object(handles.secrets, "randbelow", side_effect=(118,)):
+                    self.assertEqual(handles.username(item, self.birthday), "morganstone_" + marker)
+
+    def test_missing_unknown_and_ineligible_markers_are_skipped(self):
+        for prefix, suffix in (("", ""), ("Private Title", "Private Suffix"), ("Dr.", "J.D.")):
+            item = replace(self.profile, prefix=prefix, suffix=suffix,
+                           profession="Attorney", education="Juris Doctor (J.D.)")
+            for before in (True, False):
+                self.assertEqual(handles._name_marker(item, prefix=before), "")
+                self.assertEqual(handles._marked_handle(item, prefix=before), "")
+        unknown = replace(self.profile, gender="custom", pronouns="private", state="other",
+                          birth_state="unknown", birth_country="custom")
+        for style in range(50, 57):
+            self.assertEqual(handles._profile_word(unknown, style, self.birthday), "")
+
+    def test_refresh_uses_current_name_parts_without_service_or_password(self):
+        item = Identity("Private service", "Morgan", "Lee", "Stone", self.birthday,
+                        "ms_morgan1984", "Private password", gender="Woman", prefix="Mrs.",
+                        suffix="III", pronouns="they/she")
+        for style, expected in ((34, "Mrs_Morgan6421"), (37, "Morgan_III6421"),
+                                (51, "Morgan_Theyshe6421")):
+            for current in (item, replace(item, service="Another site", password="Changed")):
+                with (patch.object(handles.secrets, "randbelow", side_effect=(style, 40, 5421, 0)),
+                      patch.object(handles.secrets, "choice",
+                                   side_effect=lambda seq: "_" if "_" in seq else seq[0])):
+                    self.assertEqual(new_username(current), expected)
+
+    def test_pronouns_are_independent_of_gender(self):
+        self.assertEqual(set(handles._PRONOUN_WORDS), set(profiles.PRONOUNS))
+        for gender in ("Man", "Woman"):
+            for pronouns in profiles.PRONOUNS:
+                item = replace(self.profile, gender=gender, pronouns=pronouns)
+                with patch.object(handles.secrets, "choice", side_effect=lambda seq: seq[0]):
+                    token = "its" if pronouns == "it/its" else pronouns.replace("/", "")
+                    self.assertEqual(handles._words(item, 51), ("zoe", token))
+                    self.assertEqual(handles._words(item, 50), ("zoe", gender.lower()))
+
+    def test_region_and_country_hints_keep_the_correct_local_codes(self):
+        item = replace(self.profile, city="Boston", state="Massachusetts", residence_zip="02116",
+                       birth_city="Toronto", birth_state="Ontario", birth_country="Canada",
+                       birth_zip="M5V 2T6")
+        for style, token, code in ((52, "mass", "02116"), (54, "ontario", "M5V2T6"),
+                                   (56, "canada", "M5V2T6")):
+            with (self.subTest(style=style),
+                  patch.object(handles.secrets, "choice", side_effect=lambda seq: seq[0])):
+                words = handles._words(item, style)
+                self.assertEqual(words, ("zoe", token))
+                with patch.object(handles.secrets, "randbelow", return_value=74):
+                    self.assertEqual(handles._suffix(item, words, style, 1984), code)
+                with patch.object(handles.secrets, "randbelow", return_value=86):
+                    phone = handles._suffix(item, words, style, 1984)
+                    options = (area_codes(item.city, item.state, item.residence_zip) if style == 52
+                               else handles.local_codes("Toronto", "Ontario", "Canada",
+                                                        "M5V 2T6", postal=False))
+                    self.assertIn(phone, options)
+
+    def test_month_day_instead_of_year_preserves_leading_zero_and_leap_day(self):
+        for birthday, ending in ((date(1984, 2, 29), "0229"), (date(2000, 1, 2), "0102")):
+            with (patch.object(handles.secrets, "randbelow", side_effect=(59, 1, 1)),
+                  patch.object(handles.secrets, "choice", side_effect=lambda seq: seq[0])):
+                self.assertEqual(handles.username(self.profile, birthday), "zoelee" + ending)
+                self.assertEqual(handles._words(self.profile, 57, birthday),
+                                 ("zoe", "feb" if birthday.month == 2 else "jan"))
+
     def test_location_with_missing_fields(self):
         with patch.object(handles.secrets, "choice", side_effect=lambda values: values[-1]):
             only_birth = replace(self.profile, city="")

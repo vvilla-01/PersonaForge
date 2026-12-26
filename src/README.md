@@ -1,6 +1,6 @@
 # Build PersonaForge
 
-[Signed release and verification](https://github.com/vvilla-01/PersonaForge/releases/tag/v1.3.6)
+[Signed release and verification](https://github.com/vvilla-01/PersonaForge/releases/tag/v1.3.7)
 
 Build and test as a regular user from the directory containing the Makefile.
 
@@ -8,7 +8,7 @@ Build and test as a regular user from the directory containing the Makefile.
 sudo dnf install rpm-build redhat-rpm-config gcc make libselinux-devel libseccomp-devel checkpolicy policycoreutils desktop-file-utils python3-pykeepass python3-gobject python3-cairo gtk4 libadwaita
 top="$PWD/rpmbuild"
 mkdir -p "$top/SOURCES"
-tar --transform='s,^,personaforge-1.3.6/,' -czf "$top/SOURCES/personaforge-1.3.6.tar.gz" README.md Makefile launcher.c plasma.c packaging personaforge resources selinux tests -C "$(test -f LICENSE && echo . || echo ..)" LICENSE
+tar --transform='s,^,personaforge-1.3.7/,' -czf "$top/SOURCES/personaforge-1.3.7.tar.gz" README.md Makefile launcher.c plasma.c packaging personaforge resources selinux tests -C "$(test -f LICENSE && echo . || echo ..)" LICENSE
 rpmbuild --define "_topdir $top" -bb packaging/personaforge.spec
 ```
 
@@ -60,6 +60,8 @@ A username can also include a word from the profile’s [education level or fiel
 ## Postal codes
 
 Each new profile chooses a postal code for its U.S. residence and a local code or area for its birthplace. If both locations are the same city and state, they share one ZIP. The two values appear with the locations in the window, identity copy and KeePass notes. Saved and exported entries also have separate postal fields. Older records keep their previous details. The app does not infer a location from a username.
+
+Usernames can include the selected prefix before a name or the family suffix after it, with or without a number. Other occasional suggestions use the profile’s gender, compact pronouns, state or region of residence or birth, birth country, birth month or month and day (MMDD). A region or country hint limits postal and telephone codes to the corresponding location. The generator never uses the service label, password, current age or complete birth date. Editing a title, suffix or pronouns leaves the current username intact. Refresh the draft username to draw again with the updated choices. Review it before sharing if you want to keep those details private.
 
 A username can include the selected full postal code or a geographic telephone prefix. A place tag limits those choices to the named place. An ambiguous tag suppresses both options. Refreshing a username keeps the profile's postal values, including leading zeros. Hyphens in Brazilian CEPs are omitted in usernames. The birthplace keeps the uppercase Canadian or UK postcode with its usual space in the profile, clipboard copy and KeePass fields. A username can end in that code without spaces. Each letter can be uppercase or lowercase, as in `m5V2t6` or `wC1h9Aa`. Only codes matched to the selected birthplace are eligible. Older partial areas are excluded. A full postcode may identify a small area or building. Refresh the username to remove that clue. The generator can also choose unrelated digits or a birth year. Passwords are generated independently. All lookups run offline.
 
