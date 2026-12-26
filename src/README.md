@@ -1,6 +1,6 @@
 # Build PersonaForge
 
-[Signed release and verification](https://github.com/vvilla-01/PersonaForge/releases/tag/v1.3.5)
+[Signed release and verification](https://github.com/vvilla-01/PersonaForge/releases/tag/v1.3.6)
 
 Build and test as a regular user from the directory containing the Makefile.
 
@@ -8,7 +8,7 @@ Build and test as a regular user from the directory containing the Makefile.
 sudo dnf install rpm-build redhat-rpm-config gcc make libselinux-devel libseccomp-devel checkpolicy policycoreutils desktop-file-utils python3-pykeepass python3-gobject python3-cairo gtk4 libadwaita
 top="$PWD/rpmbuild"
 mkdir -p "$top/SOURCES"
-tar --transform='s,^,personaforge-1.3.5/,' -czf "$top/SOURCES/personaforge-1.3.5.tar.gz" README.md Makefile launcher.c plasma.c packaging personaforge resources selinux tests -C "$(test -f LICENSE && echo . || echo ..)" LICENSE
+tar --transform='s,^,personaforge-1.3.6/,' -czf "$top/SOURCES/personaforge-1.3.6.tar.gz" README.md Makefile launcher.c plasma.c packaging personaforge resources selinux tests -C "$(test -f LICENSE && echo . || echo ..)" LICENSE
 rpmbuild --define "_topdir $top" -bb packaging/personaforge.spec
 ```
 
@@ -54,6 +54,8 @@ The [career catalog](personaforge/careers.py) includes 231 professions and 285 e
 Each profile draws two or three hobbies and two or three interests from [38 themes](personaforge/pastimes.py) with 228 choices in each list. One pair relates to the profession, such as bookbinding and book design for a librarian. The other choices come from different themes, and at least two interests relate to the selected hobbies. Each label also has short words that can appear in username suggestions. PersonaForge cannot verify credentials or username availability.
 
 New and refreshed usernames can also draw directly from the selected profession. Each profession has three short words, such as `baker`, `bakes` and `dough` for a baker. These can appear alongside a name or initials, with or without a number. Only exact catalog matches supply job words. A missing or unfamiliar title is never copied into the username. Refresh the suggestion to omit a job clue.
+
+A username can also include a word from the profile’s [education level or field of study](personaforge/studies.py). For example, a master’s degree in computer science can suggest `masters` or `compsci`. The app uses the exact education label, independently of the profession. All 285 labels supply a level or training word. The 277 that specify a subject also supply field words. Missing or unfamiliar education labels are skipped. A username may reveal education details, so refresh it before saving if you want to omit them.
 
 ## Postal codes
 

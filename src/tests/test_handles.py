@@ -76,6 +76,73 @@ class HandleTests(unittest.TestCase):
                 self.assertEqual(handles._words(person, 28), ("zoe", "lee"))
                 self.assertEqual(handles._word_handle(person), "zoe_quietpages")
 
+    def test_all_catalog_education_levels_and_subjects_can_be_used(self):
+        labels = {e for path in careers._CAREERS for e in path.education}
+        self.assertEqual(set(handles._EDUCATION), labels)
+        general = {
+            "Some high school", "Some college", "Associate degree", "High school diploma",
+            "High school diploma and apprenticeship", "High school diploma and on-the-job training",
+            "High school equivalency (GED)", "High school equivalency (GED) and apprenticeship",
+        }
+        for label, study in handles._EDUCATION.items():
+            person = replace(self.profile, education=label)
+            with self.subTest(education=label):
+                self.assertTrue(study.level)
+                self.assertEqual(bool(study.field), label not in general)
+                words = study.level + study.field
+                self.assertEqual(len(words), len(set(words)))
+                for word in words:
+                    self.assertRegex(word, r"^[a-z]{2,12}$")
+                for draw, bank in ((0, study.level), (1, study.field or study.level)):
+                    with (patch.object(handles.secrets, "randbelow", return_value=draw),
+                          patch.object(handles.secrets, "choice", side_effect=lambda seq: seq[0])):
+                        self.assertEqual(handles._words(person, 20), ("zoe", bank[0]))
+
+    def test_education_uses_the_selected_qualification(self):
+        for label, level, field in (
+            ("Associate degree in nursing", "assoc", "nursing"),
+            ("Bachelor’s degree in nursing", "bachelors", "nursing"),
+            ("Master’s degree in nursing", "masters", "nursing"),
+            ("Doctor of Nursing Practice (D.N.P.)", "dnp", "nursing"),
+            ("Culinary arts certificate", "cert", "culinary"),
+            ("Ph.D. in astronomy", "phd", "astro"),
+            ("Doctor of Medicine (M.D.)", "md", "medicine"),
+            ("Master of Business Administration", "mba", "business"),
+        ):
+            study = handles._EDUCATION[label]
+            self.assertIn(level, study.level)
+            self.assertIn(field, study.field)
+        for label in ("Some high school", "Some college"):
+            study = handles._EDUCATION[label]
+            self.assertFalse(study.field)
+            self.assertTrue(set(study.level).isdisjoint({"grad", "alum", "diploma", "bachelors"}))
+
+    def test_education_skips_unknown_labels_and_never_guesses_from_the_job(self):
+        for label in ("", "Ph.D. in PrivateSubject", "Employer #4 certificate"):
+            person = replace(self.profile, profession="Software developer", education=label)
+            with patch.object(handles.secrets, "choice", side_effect=lambda seq: seq[0]):
+                self.assertEqual(handles._words(person, 20), ("zoe", "lee"))
+        person = replace(self.profile, profession="Data scientist",
+                         education="Bachelor’s degree in statistics")
+        with (patch.object(handles.secrets, "randbelow", return_value=1),
+              patch.object(handles.secrets, "choice", side_effect=lambda seq: seq[0])):
+            self.assertEqual(handles._words(person, 20), ("zoe", "stats"))
+            self.assertEqual(handles._words(person, 28), ("zoe", "data"))
+
+    def test_study_word_with_local_code_and_number_free_refresh(self):
+        person = replace(self.profile, first="Morgan", city="Boston", state="Massachusetts",
+                         residence_zip="02116", birth_city="", profession="Software developer",
+                         education="Bachelor’s degree in computer science")
+        with (patch.object(handles.secrets, "randbelow", side_effect=(20, 1, 74, 0, 1)),
+              patch.object(handles.secrets, "choice", side_effect=lambda seq: seq[0])):
+            handle = handles.username(person, self.birthday)
+        self.assertEqual(handle, "MorganCompsci02116")
+        item = Identity("Site", person.first, person.middle, person.last, self.birthday, handle,
+                        "example", profession=person.profession, education=person.education)
+        with (patch.object(handles.secrets, "randbelow", side_effect=(105, 0, 0, 1)),
+              patch.object(handles.secrets, "choice", side_effect=lambda seq: seq[0])):
+            self.assertEqual(new_username(item), "morganlee_bachelors")
+
     def test_location_with_missing_fields(self):
         with patch.object(handles.secrets, "choice", side_effect=lambda values: values[-1]):
             only_birth = replace(self.profile, city="")
