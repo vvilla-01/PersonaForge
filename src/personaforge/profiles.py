@@ -8,8 +8,8 @@ from datetime import date
 from itertools import accumulate
 
 from .careers import career_for, name_parts
-from .naming import name_for
-from .postal_abroad import postal_codes
+from .naming import LOCAL_NAME_POOLS, name_for
+from .postal_abroad import postal_codes, random_birthplace
 from .zip_codes import cities, weight, zip_codes
 
 
@@ -144,36 +144,16 @@ def place_token(city: str, state: str) -> str:
     return token if 2 <= len(token) <= 12 else "town"
 
 
-_ABROAD = (
-    ("Toronto", "Ontario", "Canada"),
-    ("Vancouver", "British Columbia", "Canada"),
-    ("Calgary", "Alberta", "Canada"),
-    ("Montréal", "Quebec", "Canada"),
-    ("London", "England", "United Kingdom"),
-    ("Glasgow", "Scotland", "United Kingdom"),
-    ("Sydney", "New South Wales", "Australia"),
-    ("Melbourne", "Victoria", "Australia"),
-    ("Guadalajara", "Jalisco", "Mexico"),
-    ("Puebla", "Puebla", "Mexico"),
-    ("Monterrey", "Nuevo León", "Mexico"),
-    ("Tijuana", "Baja California", "Mexico"),
-    ("Medellín", "Antioquia", "Colombia"),
-    ("Cali", "Valle del Cauca", "Colombia"),
-    ("Seville", "Andalusia", "Spain"),
-    ("São Paulo", "São Paulo", "Brazil"),
-    ("Belo Horizonte", "Minas Gerais", "Brazil"),
-    ("Lyon", "Auvergne-Rhône-Alpes", "France"),
-    ("Nantes", "Pays de la Loire", "France"),
-    ("Manila", "Metro Manila", "Philippines"),
-    ("Cebu City", "Central Visayas", "Philippines"),
-)
+_ABROAD = LOCAL_NAME_POOLS
 
 
 def _origin(home: tuple[str, str, int]) -> tuple[str, str, str]:
     city, state, region = home
     move = secrets.randbelow(100)
     if move < 15:
-        return secrets.choice(_ABROAD)
+        # Keep the existing country mix and a share of the original cities.
+        anchor = secrets.choice(_ABROAD)
+        return anchor if secrets.randbelow(5) == 0 else random_birthplace(anchor[2])
     if move < 30:
         city, state, _ = _location(region, far=True)
     elif move < 48:

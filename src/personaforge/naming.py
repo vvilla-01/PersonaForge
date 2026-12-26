@@ -6,6 +6,31 @@ import unicodedata
 from . import names_britain_australia, names_canada_france, names_latin, names_regional
 from . import names_western_canada, us_names
 
+LOCAL_NAME_POOLS = (
+    ("Toronto", "Ontario", "Canada"),
+    ("Vancouver", "British Columbia", "Canada"),
+    ("Calgary", "Alberta", "Canada"),
+    ("Montréal", "Quebec", "Canada"),
+    ("London", "England", "United Kingdom"),
+    ("Glasgow", "Scotland", "United Kingdom"),
+    ("Sydney", "New South Wales", "Australia"),
+    ("Melbourne", "Victoria", "Australia"),
+    ("Guadalajara", "Jalisco", "Mexico"),
+    ("Puebla", "Puebla", "Mexico"),
+    ("Monterrey", "Nuevo León", "Mexico"),
+    ("Tijuana", "Baja California", "Mexico"),
+    ("Medellín", "Antioquia", "Colombia"),
+    ("Cali", "Valle del Cauca", "Colombia"),
+    ("Seville", "Andalusia", "Spain"),
+    ("São Paulo", "São Paulo", "Brazil"),
+    ("Belo Horizonte", "Minas Gerais", "Brazil"),
+    ("Lyon", "Auvergne-Rhône-Alpes", "France"),
+    ("Nantes", "Pays de la Loire", "France"),
+    ("Manila", "Metro Manila", "Philippines"),
+    ("Cebu City", "Central Visayas", "Philippines"),
+)
+
+
 _PROFILES = {**names_latin.POOLS, **names_britain_australia.POOLS}
 _REGIONAL = {**names_britain_australia.REGIONAL_FIRSTS, **names_regional.REGIONAL_FIRSTS,
              **names_western_canada.REGIONAL_FIRSTS}
@@ -57,25 +82,38 @@ def _given_names(city: str, state: str, country: str, gender: str, year: int) ->
     cohort = 2 * male + (year >= 1985)
     if country == "United States":
         return us_names.first_name(state, gender, year), _ENGLISH[male], _ENGLISH[2]
+    local_place = (city, state, country) in LOCAL_NAME_POOLS
     if country in ("Canada", "France"):
         french = country == "France" or state == "Quebec"
-        source = city if country == "France" else ("Quebec" if french else "Ontario")
+        if country == "France":
+            # Use both French regional cohorts as proxies outside their home regions.
+            source = {"Auvergne-Rhône-Alpes": "Lyon", "Pays de la Loire": "Nantes"}.get(state)
+            if source is None:
+                source = secrets.choice(("Lyon", "Nantes"))
+        else:
+            source = "Quebec" if french else "Ontario"
         firsts = names_canada_france.COHORTS[source, decade, gender]
         middles = (_FRENCH if french else _ENGLISH)[male]
-        families = _FAMILIES[city] if french else _ENGLISH[2]
+        if country == "France":
+            families = _FAMILIES[source]
+        else:
+            families = _FAMILIES["Montréal"] if french else _ENGLISH[2]
     else:
-        style = _PROFILES[state if country == "United Kingdom" else country]
+        if country == "United Kingdom":
+            style = _PROFILES["Scotland" if state == "Scotland" else "England"]
+        else:
+            style = _PROFILES[country]
         firsts = style[cohort]
         middles, families = style[4 + male], style[6]
 
-        if city == "Seville" and secrets.randbelow(4):
+        if local_place and city == "Seville" and secrets.randbelow(4):
             return secrets.choice(names_latin.SEVILLE[decade, gender]), middles, families
         if country in names_latin.COMPOUNDS and secrets.randbelow(5) == 0:
             return secrets.choice(names_latin.COMPOUNDS[country][cohort]), middles, families
 
     # Smaller lists supplement broader age cohorts. Do not let a local
     # top-five list dominate all the births in a 20-year period.
-    if city in _REGIONAL:
+    if local_place and city in _REGIONAL:
         local = _REGIONAL[city][cohort]
         if local and secrets.randbelow(30) < min(20, len(local.split())):
             firsts = local
@@ -87,7 +125,8 @@ def name_for(city: str, state: str, country: str, gender: str, year: int) -> tup
 
     def family(*used: str) -> str:
         # Keep a share of broader choices to allow for families who moved.
-        pool = _FAMILIES[city] if country != "United States" and secrets.randbelow(4) else families
+        local = (city, state, country) in LOCAL_NAME_POOLS
+        pool = _FAMILIES[city] if local and secrets.randbelow(4) else families
         return _different(pool, *used)
 
     if " " in first:

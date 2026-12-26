@@ -4,6 +4,7 @@ from datetime import date
 from unittest.mock import patch
 
 from personaforge import handles, naming, profiles, us_names
+from personaforge.postal_abroad import postal_codes
 
 
 class ProfileTests(unittest.TestCase):
@@ -108,9 +109,19 @@ class ProfileTests(unittest.TestCase):
         for (area, decade, gender), options in naming.names_canada_france.COHORTS.items():
             city = {"Ontario": "Toronto", "Quebec": "Montréal"}.get(area, area)
             country = "France" if area == city else "Canada"
-            first, _, _ = naming.name_for(city, area, country, gender, decade + 2)
+            region = {"Lyon": "Auvergne-Rhône-Alpes", "Nantes": "Pays de la Loire"}.get(area, area)
+            first, _, _ = naming.name_for(city, region, country, gender, decade + 2)
             self.assertIn(first, options.split())
             self.assertNotIn("Baby", options.split())
+
+    def test_foreign_namesakes_do_not_inherit_the_wrong_country(self):
+        with patch.object(naming.secrets, "randbelow", return_value=1):
+            first, _, last = naming.name_for("Seville", "Victoria", "Australia", "Woman", 1992)
+            self.assertIn(first, naming._PROFILES["Australia"][1].split())
+            self.assertIn(last, naming._PROFILES["Australia"][6].split())
+            first, _, last = naming.name_for("London", "Ontario", "Canada", "Man", 1970)
+            self.assertIn(first, naming.names_canada_france.COHORTS["Ontario", 1970, "Man"].split())
+            self.assertIn(last, naming._ENGLISH[2].split())
 
     def test_compound_names_do_not_echo_and_handles_keep_one_surname(self):
         self.assertEqual(naming._different("Marie Ève Louise", "Marie-Ève"), "Louise")
@@ -130,7 +141,6 @@ class ProfileTests(unittest.TestCase):
 
     def test_generated_fields(self):
         domestic = {(city, state) for city, state, _ in profiles._US}
-        foreign = set(profiles._ABROAD)
         hobby_group = {h: i for i, (hobbies, _) in enumerate(profiles._THEMES) for h in hobbies}
         interest_group = {h: i for i, (_, interests) in enumerate(profiles._THEMES) for h in interests}
         for i in range(250):
@@ -139,7 +149,7 @@ class ProfileTests(unittest.TestCase):
             if p.birth_country == "United States":
                 self.assertIn((p.birth_city, p.birth_state), domestic)
             else:
-                self.assertIn((p.birth_city, p.birth_state, p.birth_country), foreign)
+                self.assertIn(p.birth_zip, postal_codes(p.birth_city, p.birth_state, p.birth_country))
             self.assertIn(p.gender, ("Woman", "Man"))
             self.assertIn(p.pronouns, profiles.PRONOUNS)
             self.assertTrue(all(c.isalpha() or c in " -'’" for c in p.first + p.middle + p.last))

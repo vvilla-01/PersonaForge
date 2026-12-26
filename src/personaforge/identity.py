@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from .handles import username
-from .postal_abroad import is_postal_area, postal_codes
+from .postal_abroad import is_postal_area
 from .profiles import make_profile
 
 # Printable precomposed Latin-1 letters. Exclude the multiplication/division
@@ -57,7 +57,7 @@ class Identity:
     def birthplace(self) -> str:
         code = self.birth_zip
         place = self.birth_city, self.birth_state, self.birth_country
-        if code and is_postal_area(*place) and code in postal_codes(*place):
+        if code and is_postal_area(*place, code):
             code = f"({code} area)"
         region = " ".join(filter(None, (self.birth_state, code)))
         return ", ".join(filter(None, (self.birth_city, region, self.birth_country)))

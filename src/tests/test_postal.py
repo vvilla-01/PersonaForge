@@ -4,7 +4,7 @@ from datetime import date
 from unittest.mock import patch
 
 from personaforge import handles, identity, profiles
-from personaforge.postal_abroad import is_postal_area, postal_codes
+from personaforge.postal_abroad import is_postal_area, local_codes, postal_codes
 from personaforge.area_codes import area_codes
 from personaforge.zip_codes import zip_codes
 
@@ -50,7 +50,7 @@ class PostalTests(unittest.TestCase):
             self.assertIn("Birthplace — Seattle, Washington 98103, United States", p.summary())
             self.assertNotIn(p.password, p.summary())
 
-    def test_foreign_codes_are_local_and_are_never_us_zip_suffixes(self):
+    def test_original_foreign_cities_retain_local_codes(self):
         for city, state, country in profiles._ABROAD:
             with self.subTest(city=city), patch.object(
                     profiles, "_origin", return_value=(city, state, country)):
@@ -63,10 +63,49 @@ class PostalTests(unittest.TestCase):
                 self.assertIn(entry.birth_zip, options)
                 self.assertIn(entry.birth_zip, entry.birthplace)
                 self.assertIn(entry.birthplace, entry.summary())
-                self.assertEqual(" area)" in entry.birthplace, is_postal_area(city, state, country))
-                self.assertEqual(handles._local_code(entry, postal=True), entry.residence_zip)
+                partial = is_postal_area(city, state, country, entry.birth_zip)
+                self.assertEqual(" area)" in entry.birthplace, partial)
                 words = ("zoe", "from", profiles.place_token(city, state))
-                self.assertFalse(handles._local_code(entry, words, postal=True))
+                entry = replace(entry, city="Seattle", state="Washington", residence_zip="98103")
+                expected = "" if partial else entry.birth_zip.replace("-", "")
+                self.assertEqual(handles._local_code(entry, words, postal=True), expected)
+                self.assertIn(handles._local_code(entry, words),
+                              local_codes(city, state, country, entry.birth_zip, postal=False))
+
+    def test_every_country_has_local_calling_codes(self):
+        for country, state, city, code, phone, area in (
+                ("France", "Île-de-France", "Paris", "75001", "01", False),
+                ("United Kingdom", "Northern Ireland", "Belfast", "BT1", "028", True),
+                ("Canada", "Ontario", "Ottawa", "K1A", "613", True),
+                ("Brazil", "Paraná", "Curitiba", "80010-020", "41", False),
+                ("Colombia", "Distrito Capital", "Bogotá", "110111", "601", False),
+                ("Mexico", "Oaxaca", "Oaxaca de Juárez", "68000", "951", False),
+                ("Philippines", "Davao del Sur", "Davao City", "8000", "082", False),
+                ("Spain", "Madrid", "Madrid", "28001", "91", False),
+                ("Australia", "Victoria", "Wodonga", "3690", "02", False),
+                ("Australia", "New South Wales", "Broken Hill", "2880", "08", False)):
+            with self.subTest(city=city):
+                place = city, state, country
+                self.assertIn(code, postal_codes(*place))
+                self.assertEqual(is_postal_area(*place, code), area)
+                self.assertIn(phone, local_codes(*place, code, postal=False))
+                self.assertEqual(local_codes(*place, code, postal=True),
+                                 () if area else (code.replace("-", ""),))
+                for bad in ("", "0000000000", "|" + code, "~" + code):
+                    self.assertFalse(local_codes(*place, bad, postal=False))
+                self.assertFalse(postal_codes(city, state, "../" + country))
+
+    def test_foreign_location_tag_cannot_borrow_a_us_code(self):
+        item = replace(identity.generate(), city="London", state="Ohio", residence_zip="43140",
+                       birth_city="London", birth_state="England", birth_country="United Kingdom",
+                       birth_zip="WC1H 9")
+        self.assertIn("WC1H 9", postal_codes("London", "England", "United Kingdom"))
+        self.assertFalse(handles._local_code(item, ("alex", "london")))
+        self.assertFalse(handles._local_code(item, ("alex", "london"), postal=True))
+        item = replace(item, city="Boston", state="Massachusetts", residence_zip="02116")
+        self.assertEqual(handles._local_code(item, ("alex", "london")), "020")
+        self.assertEqual(handles._local_code(item, ("alex", "bos"), postal=True), "02116")
+        self.assertFalse(handles._local_code(replace(item, birth_zip=""), ("alex", "london")))
 
     def test_full_delivered_code_is_not_labeled_as_an_area(self):
         item = replace(identity.generate(), birth_city="Toronto", birth_state="Ontario",
@@ -134,6 +173,10 @@ class PostalTests(unittest.TestCase):
             if item.birth_country == "United States":
                 self.assertIn(item.birth_zip, zip_codes(item.birth_city, item.birth_state))
                 allowed.add(item.birth_zip)
+            else:
+                place = item.birth_city, item.birth_state, item.birth_country
+                allowed.update(local_codes(*place, item.birth_zip, postal=True))
+                allowed.update(local_codes(*place, item.birth_zip, postal=False))
             end = item.username[len(item.username.rstrip("0123456789")):]
             if len(end) == 5:
                 self.assertIn(end, allowed)

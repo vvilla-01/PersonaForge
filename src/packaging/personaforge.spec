@@ -1,8 +1,8 @@
 Name:           personaforge
-Version:        1.2.0
+Version:        1.3.0
 Release:        1%{?dist}
 Summary:        Local identity and password generator with encrypted KeePass export
-# The code is Unlicense. Reference data credits are in README.md and postal_abroad.py.
+# The code is Unlicense. Reference data credits are in README.md.
 License:        Unlicense AND CC-BY-4.0 AND OGL-UK-3.0 AND etalab-2.0
 Source0:        %{name}-%{version}.tar.gz
 ExclusiveArch:  x86_64 aarch64
@@ -57,6 +57,10 @@ fi
 %{_datadir}/selinux/packages/targeted/personaforge.pp
 
 %changelog
+* Sat Dec 26 2026 PersonaForge - 1.3.0-1
+- Expand birthplaces in nine countries and match postal and telephone codes locally
+- Select region-specific names only for matching cities and countries
+
 * Sat Dec 26 2026 PersonaForge - 1.2.0-1
 - Expand US locations nationwide and select telephone area codes by city, state and ZIP
 - Include the District of Columbia in location and birth-name tables
