@@ -1,5 +1,5 @@
 Name:           personaforge
-Version:        1.1.4
+Version:        1.2.0
 Release:        1%{?dist}
 Summary:        Local identity and password generator with encrypted KeePass export
 # The code is Unlicense. Reference data credits are in README.md and postal_abroad.py.
@@ -57,6 +57,10 @@ fi
 %{_datadir}/selinux/packages/targeted/personaforge.pp
 
 %changelog
+* Sat Dec 26 2026 PersonaForge - 1.2.0-1
+- Expand US locations nationwide and select telephone area codes by city, state and ZIP
+- Include the District of Columbia in location and birth-name tables
+
 * Fri Dec 25 2026 PersonaForge - 1.1.4-1
 - Show postal codes with both locations and reuse the selected ZIP in usernames
 - Expand residential ZIP coverage and keep postal fields in encrypted accounts

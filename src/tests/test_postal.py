@@ -5,12 +5,14 @@ from unittest.mock import patch
 
 from personaforge import handles, identity, profiles
 from personaforge.postal_abroad import is_postal_area, postal_codes
+from personaforge.area_codes import area_codes
 from personaforge.zip_codes import zip_codes
 
 
 class PostalTests(unittest.TestCase):
     def test_home_and_birthplace_share_a_code_for_the_same_city(self):
-        for city, state, _ in profiles._US:
+        for city, state in (("Washington", "District of Columbia"), ("Seattle", "Washington"),
+                            ("Columbus", "Ohio"), ("Portland", "Maine")):
             with self.subTest(city=city), patch.object(
                     profiles.secrets, "choice", side_effect=lambda rows: rows[-1]) as pick:
                 codes = zip_codes(city, state)
@@ -63,7 +65,7 @@ class PostalTests(unittest.TestCase):
                 self.assertIn(entry.birthplace, entry.summary())
                 self.assertEqual(" area)" in entry.birthplace, is_postal_area(city, state, country))
                 self.assertEqual(handles._local_code(entry, postal=True), entry.residence_zip)
-                words = ("zoe", "from", profiles.place_token(city))
+                words = ("zoe", "from", profiles.place_token(city, state))
                 self.assertFalse(handles._local_code(entry, words, postal=True))
 
     def test_full_delivered_code_is_not_labeled_as_an_area(self):
@@ -71,6 +73,57 @@ class PostalTests(unittest.TestCase):
                        birth_country="Canada", birth_zip="M5V 2T6")
         self.assertEqual(item.birthplace, "Toronto, Ontario M5V 2T6, Canada")
         self.assertEqual(replace(item, birth_zip="").birthplace, "Toronto, Ontario, Canada")
+
+    def test_phone_codes_follow_the_selected_zip_and_locality(self):
+        for city, state, code, include, exclude in (
+                ("New York", "New York", "10004", "212", "718"),
+                ("New York", "New York", "11201", "718", "212"),
+                ("Chicago", "Illinois", "60707", "773", "708"),
+                ("Elmwood Park", "Illinois", "60707", "708", "773"),
+                ("Cape Carteret", "North Carolina", "28584", "252", "910"),
+                ("Swansboro", "North Carolina", "28584", "910", "252"),
+                ("Portland", "Oregon", "97214", "503", "207"),
+                ("Portland", "Maine", "04101", "207", "503"),
+                ("Washington", "District of Columbia", "20001", "202", "206"),
+                ("Sacramento", "California", "95811", "916", "530"),
+                ("Santa Ana", "California", "92704", "714", "949"),
+                ("Berlin", "New Jersey", "08009", "856", "609")):
+            with self.subTest(city=city, state=state, code=code):
+                local = area_codes(city, state, code)
+                self.assertIn(include, local)
+                self.assertNotIn(exclude, local)
+        self.assertEqual(area_codes("Portland", "Maine", "97214"), ())
+        self.assertEqual(area_codes("Seattle", "Florida"), ())
+        self.assertEqual(area_codes("Portland", "Maine", "4101"), ())
+
+    def test_identical_city_names_keep_their_own_codes(self):
+        user = replace(identity.generate(), city="Portland", state="Maine", residence_zip="04101",
+                       birth_city="Portland", birth_state="Oregon", birth_zip="97214",
+                       birth_country="United States")
+        for words, code, area in ((("anna", "in", "portland"), "04101", {"207"}),
+                                  (("anna", "from", "pdx"), "97214", {"503", "971"})):
+            self.assertEqual(handles._local_code(user, words, postal=True), code)
+            self.assertIn(handles._local_code(user, words), area)
+        self.assertFalse(handles._local_code(user, ("pdx", "portland")))
+        invalid = replace(user, residence_zip="97214")
+        self.assertFalse(handles._local_code(invalid, ("portland",)))
+
+    def test_all_places_selectable_with_positive_weights_and_ordered_index(self):
+        for region, group in enumerate(profiles._REGIONS):
+            for state, towns in group.items():
+                with self.subTest(state=state):
+                    self.assertEqual(list(towns), sorted(set(towns)))
+                    totals = profiles._TOTALS[state]
+                    self.assertEqual(len(totals), len(towns))
+                    self.assertTrue(all(b > a for a, b in zip((0,) + totals, totals)))
+                    with patch.object(profiles.secrets, "randbelow", return_value=0):
+                        self.assertEqual(profiles._within(state, region), towns[0])
+                        self.assertEqual(profiles._within(state, region, towns[0]),
+                                         towns[min(1, len(towns) - 1)])
+                    with patch.object(profiles.secrets, "randbelow", side_effect=lambda n: n - 1):
+                        self.assertEqual(profiles._within(state, region), towns[-1])
+                        self.assertEqual(profiles._within(state, region, towns[-1]),
+                                         towns[max(0, len(towns) - 2)])
 
     def test_initial_username_uses_the_selected_codes(self):
         for _ in range(300):

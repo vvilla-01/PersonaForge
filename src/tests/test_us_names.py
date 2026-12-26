@@ -7,7 +7,7 @@ from personaforge import profiles, us_names
 class USNameTests(unittest.TestCase):
     def test_all_state_and_decade_pools(self):
         states = {state for _, state, _ in profiles._US}
-        self.assertEqual(len(states), 50)
+        self.assertEqual(len(states), 51)
         self.assertEqual(set(us_names._TABLES), {
             (gender, decade) for gender in ("Woman", "Man")
             for decade in range(1960, 2001, 10)

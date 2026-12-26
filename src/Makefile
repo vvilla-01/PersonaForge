@@ -33,7 +33,7 @@ install: all
 	install -Dm755 build/personaforge-plasma $(DESTDIR)$(PREFIX)/libexec/personaforge-plasma
 	install -Dm755 build/personaforge $(DESTDIR)$(PREFIX)/bin/personaforge
 	install -Dm644 build/personaforge.pp $(DESTDIR)$(PREFIX)/share/selinux/packages/targeted/personaforge.pp
-	install -Dm644 -t $(DESTDIR)$(PREFIX)/share/personaforge/personaforge personaforge/*.py personaforge/style.css
+	install -Dm644 -t $(DESTDIR)$(PREFIX)/share/personaforge/personaforge personaforge/*.py personaforge/us_locations.tsv personaforge/style.css
 	install -Dm644 resources/personaforge.desktop $(DESTDIR)$(PREFIX)/share/applications/personaforge.desktop
 	install -Dm644 resources/personaforge.svg $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/personaforge.svg
 

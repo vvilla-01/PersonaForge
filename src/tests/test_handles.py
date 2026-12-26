@@ -4,9 +4,9 @@ from datetime import date
 from unittest.mock import patch
 
 from personaforge import handles, profiles
-from personaforge.area_codes import area_code
+from personaforge.area_codes import area_codes
 from personaforge.identity import Identity
-from personaforge.zip_codes import _US_ZIPS, zip_codes
+from personaforge.zip_codes import _PLACES, zip_codes
 
 
 class HandleTests(unittest.TestCase):
@@ -54,29 +54,34 @@ class HandleTests(unittest.TestCase):
     def test_local_codes_are_city_and_state_specific(self):
         for city, state, _ in profiles._US:
             with self.subTest(city=city, state=state):
-                self.assertRegex(area_code(city, state), r"^[2-9][0-9]{2}$")
+                for postal in zip_codes(city, state):
+                    codes = area_codes(city, state, postal)
+                    self.assertTrue(codes)
+                    self.assertEqual(len(set(codes)), len(codes))
+                    for code in codes:
+                        self.assertRegex(code, r"^[2-9][0-9]{2}$")
         for city, state, expected in (("New York", "New York", "212"),
                                       ("Fort Lauderdale", "Florida", "954"),
                                       ("Cleveland", "Ohio", "216"),
                                       ("Saint Paul", "Minnesota", "651"),
                                       ("Minneapolis", "Minnesota", "612"),
                                       ("Seattle", "Washington", "206"),
-                                      ("Seattle", "Florida", ""), ("", "", "")):
-            self.assertEqual(area_code(city, state), expected)
+                                      ("Portland", "Maine", "207"), ("Portland", "Oregon", "503")):
+            self.assertIn(expected, area_codes(city, state))
 
     def test_birthplace_and_home_are_not_confused(self):
         person = replace(self.profile, birth_city="Seattle", birth_state="Washington",
                          birth_country="United States")
-        self.assertEqual(handles._local_code(person, ("zoe", "from", "sea")), "206")
-        self.assertEqual(handles._local_code(person, ("zoe", "in", "ftl")), "954")
+        self.assertIn(handles._local_code(person, ("zoe", "from", "sea")), area_codes("Seattle", "Washington"))
+        self.assertIn(handles._local_code(person, ("zoe", "in", "ftl")), area_codes("Fort Lauderdale", "Florida"))
         self.assertEqual(handles._local_code(self.profile, ("zoe", "from", "bh")), "")
-        self.assertEqual(handles._local_code(replace(person, city="")), "206")
+        self.assertIn(handles._local_code(replace(person, city="")), area_codes("Seattle", "Washington"))
         self.assertEqual(handles._local_code(replace(self.profile, city="")), "")
-        self.assertEqual(handles._local_code(replace(person, birth_country="Canada")), "954")
+        self.assertIn(handles._local_code(replace(person, birth_country="Canada")), area_codes("Fort Lauderdale", "Florida"))
 
     def test_zip_coverage_and_format(self):
         places = {(city, state) for city, state, _ in profiles._US}
-        self.assertEqual({(city, state) for state, cities in _US_ZIPS.items()
+        self.assertEqual({(city, state) for state, cities in _PLACES.items()
                           for city in cities}, places)
         for city, state in places:
             with self.subTest(city=city, state=state):
@@ -86,7 +91,7 @@ class HandleTests(unittest.TestCase):
                 for code in codes:
                     self.assertRegex(code, r"^[0-9]{5}$")
                     self.assertNotEqual(code, "00000")
-        for city, state in (("Seattle", "Florida"), ("Portland", "Maine"),
+        for city, state in (("Seattle", "Florida"), ("Portland", "Unknown"),
                             ("London", "England"), ("", "")):
             self.assertEqual(zip_codes(city, state), ())
 
@@ -143,7 +148,7 @@ class HandleTests(unittest.TestCase):
               patch.object(handles.secrets, "randbelow", side_effect=(1, 74, 1, 86, 1, 1)),
               patch.object(handles.secrets, "choice", side_effect=lambda values: values[0])):
             self.assertEqual(handles.username(reroll, self.birthday),
-                             "annaclark" + area_code(person.city, person.state))
+                             "annaclark" + area_codes(person.city, person.state, code)[0])
 
     def test_suffix_classes(self):
         with (patch.object(handles, "_random_digits", return_value="6351"),
@@ -151,7 +156,8 @@ class HandleTests(unittest.TestCase):
             self.assertEqual(handles._suffix(self.profile, ("zoe", "a", "lee"), 40, 1984), "84")
             self.assertEqual(handles._suffix(self.profile, ("zoe", "lee"), 1, 1984), "6351")
             self.assertEqual(handles._suffix(self.profile, ("zoe", "lee"), 1, 1984), "1984")
-            self.assertEqual(handles._suffix(self.profile, ("zoe", "ftl"), 70, 1984), "954")
+            self.assertIn(handles._suffix(self.profile, ("zoe", "ftl"), 70, 1984),
+                          area_codes("Fort Lauderdale", "Florida"))
             self.assertEqual(handles._suffix(self.profile, ("zoe", "bh"), 70, 1984), "6351")
             self.assertEqual(handles._suffix(self.profile, ("quiet", "fox"), 92, 1984), "6351")
 
@@ -192,7 +198,7 @@ class HandleTests(unittest.TestCase):
                 if len(number) == 2:
                     self.assertEqual(number, "84")
                 elif len(number) == 3:
-                    self.assertEqual(number, area_code(person.city, person.state))
+                    self.assertIn(number, area_codes(person.city, person.state, person.residence_zip))
                 elif len(number) == 5:
                     self.assertEqual(number, person.residence_zip)
                 elif 1900 <= int(number) < 2100:

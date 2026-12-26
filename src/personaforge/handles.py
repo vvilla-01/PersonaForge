@@ -5,7 +5,7 @@ import unicodedata
 from datetime import date
 from typing import TYPE_CHECKING
 
-from .area_codes import area_code
+from .area_codes import area_codes
 from .profiles import Profile, place_token
 from .zip_codes import zip_codes
 
@@ -140,7 +140,8 @@ def _words(p: Profile | Identity, style: int) -> tuple[str, ...]:
         # Older saved profiles can lack one or both places. Skip invented
         # locations and generic "fromtown" handles in this case.
         born = bool(p.birth_city) and (not p.city or secrets.randbelow(2) == 1)
-        place = place_token(p.birth_city if born else p.city)
+        place = (place_token(p.birth_city, p.birth_state) if born
+                 else place_token(p.city, p.state))
         if place == "town":
             return _alias()
         tag = secrets.choice((name, last, pair, initials))
@@ -185,7 +186,7 @@ def _local_code(p: Profile | Identity, tags: tuple[str, ...] = (), *, postal: bo
         # A name or initials can also spell a place token. Do not silently
         # attach a home code to a foreign or ambiguous birthplace tag.
         matches = {place for place in (home, birth)
-                   if place[0] and place_token(place[0]) in tags}
+                   if place[0] and place_token(*place) in tags}
         if len(matches) != 1:
             return ""
         places = {place: code for place, code in places.items() if place in matches}
@@ -195,7 +196,7 @@ def _local_code(p: Profile | Identity, tags: tuple[str, ...] = (), *, postal: bo
         codes = [code for place, code in places.items()
                  if code and code in zip_codes(*place)]
         return secrets.choice(codes) if codes else ""
-    codes = [code for place in places if (code := area_code(*place))]
+    codes = [code for place, selected in places.items() for code in area_codes(*place, selected)]
     return secrets.choice(codes) if codes else ""
 
 

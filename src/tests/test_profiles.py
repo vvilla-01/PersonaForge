@@ -18,17 +18,17 @@ class ProfileTests(unittest.TestCase):
 
     def test_locations_and_tokens(self):
         locations = profiles._US
-        self.assertEqual(len({state for _, state, _ in locations}), 50)
-        self.assertEqual(len({city for city, _, _ in locations}), len(locations))
+        self.assertEqual(len({state for _, state, _ in locations}), 51)
+        self.assertEqual(len({(city, state) for city, state, _ in locations}), len(locations))
         for city, state, region in locations:
             self.assertGreater(len(state), 2)
             self.assertIn(city, profiles._REGIONS[region][state])
-            self.assertGreater(len(profiles._REGIONS[region][state]), 1)
-        for city, *_ in locations + profiles._ABROAD:
-            token = profiles.place_token(city)
+            if state != "District of Columbia":
+                self.assertGreater(len(profiles._REGIONS[region][state]), 1)
+        for city, state, _ in locations + profiles._ABROAD:
+            token = profiles.place_token(city, state)
             self.assertRegex(token, r"^[a-z]{2,12}$")
-            self.assertNotEqual(token, "town")
-            if city not in profiles._PLACE_TOKENS:
+            if (city, state) not in profiles._PLACE_TOKENS and 2 <= len(profiles._letters(city)) <= 12:
                 self.assertEqual(token, profiles._letters(city))
         for city, expected in (("New York", "nyc"), ("St. Louis", "stl"),
                                ("Fort Lauderdale", "ftl"), ("Corpus Christi", "corpus"),
@@ -36,11 +36,16 @@ class ProfileTests(unittest.TestCase):
                                ("Santa Clara", "santaclara"), ("Carmel by the Sea", "cbts"),
                                ("Salt Lake City", "slc"), ("São Paulo", "saopaulo"),
                                ("Montréal", "montreal"), ("", "town")):
-            self.assertEqual(profiles.place_token(city), expected)
+            state = next((state for name, state in profiles._PLACE_TOKENS if name == city), "")
+            self.assertEqual(profiles.place_token(city, state), expected)
+        self.assertEqual(profiles.place_token("Portland", "Oregon"), "pdx")
+        self.assertEqual(profiles.place_token("Portland", "Maine"), "portland")
+        self.assertEqual(profiles.place_token("Austin", "Minnesota"), "austin")
+        self.assertEqual(profiles.place_token("Washington", "District of Columbia"), "dc")
 
     def test_move_types_without_relying_on_chance(self):
-        home = next(row for row in profiles._US if row[0] == "Seattle")
-        by_city = {city: (state, region) for city, state, region in profiles._US}
+        home = next(row for row in profiles._US if row[:2] == ("Seattle", "Washington"))
+        by_city = {(city, state): region for city, state, region in profiles._US}
         for move in (0, 15, 30, 48, 65, 99):
             with self.subTest(move=move), patch.object(profiles.secrets, "randbelow", return_value=move):
                 city, state, country = profiles._origin(home)
@@ -49,8 +54,8 @@ class ProfileTests(unittest.TestCase):
                     self.assertNotEqual(country, "United States")
                     continue
                 self.assertEqual(country, "United States")
-                self.assertEqual(state, by_city[city][0])
-                self.assertEqual(move >= 30, by_city[city][1] == home[2])
+                self.assertIn((city, state), by_city)
+                self.assertEqual(move >= 30, by_city[city, state] == home[2])
                 self.assertEqual(move >= 48, state == "Washington")
                 self.assertEqual(move >= 65, city == "Seattle")
 

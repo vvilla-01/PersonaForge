@@ -2,13 +2,15 @@
 
 import secrets
 import unicodedata
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
 from datetime import date
+from itertools import accumulate
 
 from .careers import career_for, name_parts
 from .naming import name_for
 from .postal_abroad import postal_codes
-from .zip_codes import zip_codes
+from .zip_codes import cities, weight, zip_codes
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -33,97 +35,97 @@ class Profile:
     birth_zip: str = ""
 
 
-# Group nearby states so a move can stay within a region. Each city has a
-# single state in this list, even when other towns share its name.
-_REGIONS = (
-    {
-        "Connecticut": ("New Haven", "Hartford", "Stamford"),
-        "Maine": ("Bangor", "Augusta"),
-        "Massachusetts": ("Boston", "Worcester", "Cambridge", "Lowell"),
-        "New Hampshire": ("Manchester", "Concord"),
-        "Rhode Island": ("Providence", "Warwick"),
-        "Vermont": ("Burlington", "Rutland"),
-        "New York": ("New York", "Buffalo", "Albany", "Rochester", "Syracuse", "Yonkers"),
-        "New Jersey": ("Newark", "Jersey City", "Trenton", "Paterson"),
-        "Pennsylvania": ("Philadelphia", "Pittsburgh", "Allentown", "Erie", "Harrisburg"),
-    },
-    {
-        "Delaware": ("Wilmington", "Dover"),
-        "Maryland": ("Baltimore", "Frederick", "Annapolis"),
-        "Virginia": ("Richmond", "Norfolk", "Virginia Beach", "Alexandria"),
-        "West Virginia": ("Huntington", "Morgantown"),
-        "North Carolina": ("Charlotte", "Raleigh", "Durham", "Greensboro", "Asheville"),
-        "South Carolina": ("Charleston", "Columbia", "Greenville"),
-        "Georgia": ("Atlanta", "Savannah", "Athens", "Macon", "Marietta"),
-        "Florida": ("Miami", "Tampa", "Orlando", "Jacksonville", "Fort Lauderdale", "Tallahassee"),
-    },
-    {
-        "Tennessee": ("Memphis", "Nashville", "Knoxville", "Chattanooga"),
-        "Kentucky": ("Louisville", "Lexington", "Bowling Green"),
-        "Alabama": ("Birmingham", "Montgomery", "Mobile", "Huntsville"),
-        "Mississippi": ("Jackson", "Gulfport", "Biloxi"),
-        "Louisiana": ("New Orleans", "Baton Rouge", "Lafayette", "Shreveport"),
-        "Arkansas": ("Little Rock", "Fayetteville"),
-        "Oklahoma": ("Tulsa", "Oklahoma City", "Norman"),
-        "Texas": ("Houston", "Austin", "Dallas", "San Antonio", "Fort Worth", "El Paso",
-                  "Plano", "Lubbock", "Arlington", "Corpus Christi"),
-    },
-    {
-        "Ohio": ("Cleveland", "Cincinnati", "Columbus", "Dayton", "Akron", "Toledo"),
-        "Michigan": ("Detroit", "Grand Rapids", "Ann Arbor", "Lansing", "Flint"),
-        "Indiana": ("Indianapolis", "Fort Wayne", "South Bend", "Bloomington"),
-        "Illinois": ("Chicago", "Springfield", "Peoria", "Rockford", "Evanston"),
-        "Wisconsin": ("Milwaukee", "Madison", "Green Bay", "Kenosha"),
-        "Minnesota": ("Minneapolis", "Saint Paul", "Duluth"),
-    },
-    {
-        "North Dakota": ("Fargo", "Bismarck"),
-        "South Dakota": ("Sioux Falls", "Rapid City"),
-        "Nebraska": ("Omaha", "Lincoln"),
-        "Kansas": ("Wichita", "Topeka", "Overland Park"),
-        "Iowa": ("Des Moines", "Cedar Rapids", "Iowa City"),
-        "Missouri": ("Kansas City", "St. Louis", "St. Joseph"),
-    },
-    {
-        "Montana": ("Billings", "Missoula"),
-        "Wyoming": ("Casper", "Cheyenne"),
-        "Colorado": ("Denver", "Boulder", "Colorado Springs", "Fort Collins"),
-        "New Mexico": ("Albuquerque", "Santa Fe", "Las Cruces"),
-        "Arizona": ("Phoenix", "Tucson", "Mesa", "Tempe", "Flagstaff"),
-        "Utah": ("Salt Lake City", "Provo", "Ogden"),
-        "Nevada": ("Las Vegas", "Reno", "Henderson"),
-    },
-    {
-        "Alaska": ("Anchorage", "Fairbanks"),
-        "Washington": ("Seattle", "Tacoma", "Spokane", "Bellevue", "Olympia"),
-        "Oregon": ("Portland", "Eugene", "Salem", "Bend"),
-        "Idaho": ("Boise", "Idaho Falls"),
-        "California": ("Los Angeles", "San Diego", "San Francisco", "San Jose", "Sacramento",
-                       "Fresno", "Oakland", "Long Beach", "Irvine", "Pasadena", "Santa Cruz",
-                       "Anaheim", "Riverside", "Bakersfield", "Santa Rosa"),
-        "Hawaii": ("Honolulu", "Hilo"),
-    },
+# Keep state groupings independent of place names. Many U.S. towns share a name.
+_STATES = (
+    ("Connecticut", "Maine", "Massachusetts", "New Hampshire", "Rhode Island", "Vermont",
+     "New York", "New Jersey", "Pennsylvania"),
+    ("Delaware", "Maryland", "Virginia", "West Virginia", "North Carolina", "South Carolina",
+     "Georgia", "Florida", "District of Columbia"),
+    ("Tennessee", "Kentucky", "Alabama", "Mississippi", "Louisiana", "Arkansas", "Oklahoma",
+     "Texas"),
+    ("Ohio", "Michigan", "Indiana", "Illinois", "Wisconsin", "Minnesota"),
+    ("North Dakota", "South Dakota", "Nebraska", "Kansas", "Iowa", "Missouri"),
+    ("Montana", "Wyoming", "Colorado", "New Mexico", "Arizona", "Utah", "Nevada"),
+    ("Alaska", "Washington", "Oregon", "Idaho", "California", "Hawaii"),
 )
-_US = tuple(
-    (city, state, region)
-    for region, states in enumerate(_REGIONS)
-    for state, cities in states.items()
-    for city in cities
-)
+_REGIONS = tuple({state: cities(state) for state in group} for group in _STATES)
+_US = tuple((city, state, region) for region, group in enumerate(_REGIONS)
+            for state, towns in group.items() for city in towns)
+_TOTALS = {state: tuple(accumulate(weight(city, state) for city in towns))
+           for group in _REGIONS for state, towns in group.items()}
+
+
+def _within(state: str, region: int, exclude: str = "") -> str:
+    """One bounded draw, skipping the current city's whole weight if moving."""
+    towns = _REGIONS[region][state]
+    totals = _TOTALS[state]
+    if len(towns) == 1:
+        return towns[0]
+    skip = weight(exclude, state) if exclude else 0
+    draw = secrets.randbelow(totals[-1] - skip)
+    if exclude and draw >= totals[bisect_left(towns, exclude)] - skip:
+        draw += skip
+    return towns[bisect_right(totals, draw)]
+
+
+def _location(near: int | None = None, exclude: str = "", *, far: bool = False) -> tuple[str, str, int]:
+    """Select a weighted state and then a town without scanning every location."""
+    choices = [(s, i) for i, group in enumerate(_STATES)
+               if near is None or (i == near) != far for s in group if s != exclude]
+    totals = tuple(accumulate(_TOTALS[s][-1] for s, _ in choices))
+    state, region = choices[bisect_right(totals, secrets.randbelow(totals[-1]))]
+    return _within(state, region), state, region
+
+
 _PLACE_TOKENS = {
-    "Albuquerque": "abq", "Atlanta": "atl", "Austin": "atx", "Baltimore": "bmore",
-    "Belo Horizonte": "bh", "Birmingham": "bham", "Boston": "bos", "Bowling Green": "bg",
-    "Charlotte": "clt", "Chattanooga": "chatt", "Chicago": "chi", "Cincinnati": "cincy",
-    "Cleveland": "cle", "Colorado Springs": "cos", "Corpus Christi": "corpus",
-    "Dallas": "dal", "Denver": "den", "Detroit": "det", "Fort Collins": "foco",
-    "Fort Lauderdale": "ftl", "Grand Rapids": "gr", "Guadalajara": "gdl",
-    "Houston": "htx", "Indianapolis": "indy", "Jacksonville": "jax", "Kansas City": "kc",
-    "Las Vegas": "vegas", "Los Angeles": "la", "Minneapolis": "mpls", "New Orleans": "nola",
-    "New York": "nyc", "Oklahoma City": "okc", "Overland Park": "op",
-    "Philadelphia": "philly", "Phoenix": "phx",
-    "Pittsburgh": "pgh", "Portland": "pdx", "Sacramento": "sac", "Salt Lake City": "slc",
-    "San Antonio": "satx", "San Diego": "sd", "San Francisco": "sf", "San Jose": "sj",
-    "Seattle": "sea", "St. Louis": "stl", "Tallahassee": "tally", "Virginia Beach": "vb",
+    ("Albuquerque", "New Mexico"): "abq",
+    ("Atlanta", "Georgia"): "atl",
+    ("Austin", "Texas"): "atx",
+    ("Baltimore", "Maryland"): "bmore",
+    ("Belo Horizonte", "Minas Gerais"): "bh",
+    ("Birmingham", "Alabama"): "bham",
+    ("Boston", "Massachusetts"): "bos",
+    ("Bowling Green", "Kentucky"): "bg",
+    ("Charlotte", "North Carolina"): "clt",
+    ("Chattanooga", "Tennessee"): "chatt",
+    ("Chicago", "Illinois"): "chi",
+    ("Cincinnati", "Ohio"): "cincy",
+    ("Cleveland", "Ohio"): "cle",
+    ("Colorado Springs", "Colorado"): "cos",
+    ("Corpus Christi", "Texas"): "corpus",
+    ("Dallas", "Texas"): "dal",
+    ("Denver", "Colorado"): "den",
+    ("Detroit", "Michigan"): "det",
+    ("Fort Collins", "Colorado"): "foco",
+    ("Fort Lauderdale", "Florida"): "ftl",
+    ("Grand Rapids", "Michigan"): "gr",
+    ("Guadalajara", "Jalisco"): "gdl",
+    ("Houston", "Texas"): "htx",
+    ("Indianapolis", "Indiana"): "indy",
+    ("Jacksonville", "Florida"): "jax",
+    ("Kansas City", "Missouri"): "kc",
+    ("Las Vegas", "Nevada"): "vegas",
+    ("Los Angeles", "California"): "la",
+    ("Minneapolis", "Minnesota"): "mpls",
+    ("New Orleans", "Louisiana"): "nola",
+    ("New York", "New York"): "nyc",
+    ("Oklahoma City", "Oklahoma"): "okc",
+    ("Overland Park", "Kansas"): "op",
+    ("Philadelphia", "Pennsylvania"): "philly",
+    ("Phoenix", "Arizona"): "phx",
+    ("Pittsburgh", "Pennsylvania"): "pgh",
+    ("Portland", "Oregon"): "pdx",
+    ("Sacramento", "California"): "sac",
+    ("Salt Lake City", "Utah"): "slc",
+    ("San Antonio", "Texas"): "satx",
+    ("San Diego", "California"): "sd",
+    ("San Francisco", "California"): "sf",
+    ("San Jose", "California"): "sj",
+    ("Seattle", "Washington"): "sea",
+    ("St. Louis", "Missouri"): "stl",
+    ("Tallahassee", "Florida"): "tally",
+    ("Virginia Beach", "Virginia"): "vb",
+    ("Washington", "District of Columbia"): "dc",
 }
 
 
@@ -131,14 +133,14 @@ def _letters(value: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFKD", value.casefold()) if "a" <= c <= "z")
 
 
-def place_token(city: str) -> str:
+def place_token(city: str, state: str) -> str:
     """Return a short ASCII handle fragment, with no punctuation or whitespace."""
-    if city in _PLACE_TOKENS:
-        return _PLACE_TOKENS[city]
+    if (city, state) in _PLACE_TOKENS:
+        return _PLACE_TOKENS[city, state]
     token = _letters(city)
     if len(token) > 12:
-        # If an imported record has an unfamiliar long place name, try initials.
-        token = "".join(_letters(word)[:1] for word in city.split())
+        initials = "".join(_letters(word)[:1] for word in city.split())
+        token = initials if len(initials) >= 2 else token[:10]
     return token if 2 <= len(token) <= 12 else "town"
 
 
@@ -173,11 +175,11 @@ def _origin(home: tuple[str, str, int]) -> tuple[str, str, str]:
     if move < 15:
         return secrets.choice(_ABROAD)
     if move < 30:
-        city, state, _ = secrets.choice([p for p in _US if p[2] != region])
+        city, state, _ = _location(region, far=True)
     elif move < 48:
-        city, state, _ = secrets.choice([p for p in _US if p[2] == region and p[1] != state])
+        city, state, _ = _location(region, exclude=state)
     elif move < 65:
-        city = secrets.choice([c for c in _REGIONS[region][state] if c != city])
+        city = _within(state, region, exclude=city)
     return city, state, "United States"
 
 
@@ -271,7 +273,7 @@ def make_profile(birthday: date, *, today: date | None = None) -> Profile:
     """Create a fictional US resident. Choose names by birthplace and generation."""
     gender = secrets.choice(("Woman", "Man"))
     pronouns = _pronouns(gender)
-    home = secrets.choice(_US)
+    home = _location()
     birth_city, birth_state, birth_country = _origin(home)
     residence_zip, birth_zip = _postal_pair(home[0], home[1], birth_city, birth_state, birth_country)
     first, middle, last = name_for(birth_city, birth_state, birth_country, gender, birthday.year)
