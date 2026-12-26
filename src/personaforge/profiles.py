@@ -167,20 +167,19 @@ def _origin(home: tuple[str, str, int]) -> tuple[str, str, str]:
 _RNG = secrets.SystemRandom()
 
 
-def _pastimes(related: tuple[str, ...] = ()) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    # Sometimes connect one hobby to work. Use different themes for the
-    # remaining hobbies so the profession never defines the whole profile.
-    tie = secrets.choice(related) if related and secrets.randbelow(3) == 0 else None
-    if tie:
-        theme = next(group for group in _THEMES if tie in group[0])
-        themes = _RNG.sample([group for group in _THEMES if group != theme], 2)
-        themes.insert(secrets.randbelow(2), theme)
-    else:
-        themes = _RNG.sample(_THEMES, 3)
-    hobbies = tuple(tie if tie in group[0] else secrets.choice(group[0])
-                    for group in themes[:2 + secrets.randbelow(2)])
-    interests = tuple(secrets.choice(group[1]) for group in themes[:2 + secrets.randbelow(2)])
-    return hobbies, interests
+def _pastimes(pairings: tuple[tuple[str, str], ...]) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    # Keep one work connection and one independent theme in both lists.
+    hobby, interest = secrets.choice(pairings)
+    other, extra = _RNG.sample([theme for theme in _THEMES if hobby not in theme[0]], 2)
+    hobbies = [hobby, secrets.choice(other[0])]
+    interests = [interest, secrets.choice(other[1])]
+    if secrets.randbelow(2):
+        hobbies.append(secrets.choice(extra[0]))
+    if secrets.randbelow(2):
+        interests.append(secrets.choice(extra[1]))
+    _RNG.shuffle(hobbies)
+    _RNG.shuffle(interests)
+    return tuple(hobbies), tuple(interests)
 
 
 # Fictional sampling weights. Any set can be selected on any draft.
@@ -231,7 +230,7 @@ def make_profile(birthday: date, *, today: date | None = None) -> Profile:
     prefix, suffix = name_parts(gender, age, job.profession, education)
     if birth_country not in ("United States", "Canada", "Philippines"):
         suffix = ""
-    hobbies, interests = _pastimes(job.hobbies)
+    hobbies, interests = _pastimes(job.pairings)
     return Profile(first, middle, last, gender, home[0], home[1], birth_city, birth_state,
                    birth_country, hobbies, interests, pronouns, prefix, suffix,
                    job.profession, education, residence_zip, birth_zip)

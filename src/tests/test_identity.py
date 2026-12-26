@@ -133,7 +133,7 @@ class IdentityTests(unittest.TestCase):
 
     def test_generated_fields(self):
         today = date(2026, 12, 25)
-        paths = {(role.profession, education): role.minimum_age
+        paths = {(role.profession, education): role
                  for role in careers._CAREERS for education in role.education}
         for _ in range(500):
             entry = identity.generate("  Library  ", today=today)
@@ -147,7 +147,10 @@ class IdentityTests(unittest.TestCase):
             years = age(entry.birthday, today)
             self.assertIn(years, range(21, 66))
             self.assertIn(entry.gender, ("Woman", "Man"))
-            self.assertGreaterEqual(years, paths[entry.profession, entry.education])
+            path = paths[entry.profession, entry.education]
+            self.assertGreaterEqual(years, path.minimum_age)
+            self.assertTrue(any(h in entry.hobbies and i in entry.interests
+                                for h, i in path.pairings))
             self.assertIn(entry.prefix, careers.prefixes(
                 entry.gender, entry.profession, entry.education
             ))

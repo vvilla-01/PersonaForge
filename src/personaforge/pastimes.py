@@ -359,6 +359,46 @@ _GROUPS = (
             "Figure skating": "skates", "Winter Olympics": "winter", "Snow conditions": "snow",
         },
     ),
+    (
+        {
+            "Meal prepping": "meals", "Meditation": "zen", "Tai chi": "flow",
+            "Fitness walking": "steps", "Stretching": "stretch", "Aqua aerobics": "aqua",
+        },
+        {
+            "Nutrition": "greens", "Mindfulness": "calm", "Healthy aging": "health",
+            "Sleep science": "sleep", "Human anatomy": "anatomy", "Stress relief": "relax",
+        },
+    ),
+    (
+        {
+            "Budget planning": "budget", "Couponing": "deals", "Fantasy sports": "stats",
+            "Investing": "stocks", "Data visualization": "charts", "Tracking expenses": "savings",
+        },
+        {
+            "Personal finance": "savings", "Economics": "econ", "Stock markets": "markets",
+            "Statistics": "stats", "Consumer trends": "trends", "Small business": "biz",
+        },
+    ),
+    (
+        {
+            "Debating": "debate", "Public speaking": "talks", "Language exchange": "lingo",
+            "Sign language": "signs", "Story hours": "stories", "Science fairs": "science",
+        },
+        {
+            "Education": "learning", "Linguistics": "words", "Public policy": "civic",
+            "Child development": "kids", "Psychology": "mind", "Science outreach": "science",
+        },
+    ),
+    (
+        {
+            "Home decorating": "decor", "Party planning": "parties", "Fashion blogging": "style",
+            "Makeup artistry": "makeup", "Hosting dinners": "dinners", "Nail art": "nails",
+        },
+        {
+            "Personal style": "style", "Beauty trends": "beauty", "Color palettes": "color",
+            "Event design": "events", "Home decor": "decor", "Table settings": "tables",
+        },
+    ),
 )
 
 THEMES = tuple((tuple(hobbies), tuple(interests)) for hobbies, interests in _GROUPS)

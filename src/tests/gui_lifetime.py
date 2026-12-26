@@ -136,6 +136,22 @@ class LifetimeTests(unittest.TestCase):
         self.assertEqual([k.get_text() for k, _ in w.fields if k.get_visible()],
                          ["Lives in", "Born in", "Hobbies", "Interests"])
 
+    def test_long_career_fields_wrap_and_copy_in_the_fixed_window(self):
+        w = self.window
+        item = app.replace(w.current, service="Books", profession="Mental health counselor",
+                           education="Master’s degree in clinical mental health counseling")
+        w._show(item)
+        self.settle()
+        self.assertEqual((w.get_width(), w.get_height()), (568, 652))
+        with patch.object(w.clip, "copy", return_value=True) as copied:
+            w._copy("Identity")
+            labels = (item.profession, item.education)
+            for (_, field), label in zip(w.fields[2:4], labels, strict=True):
+                self.assertEqual(field.get_text(), label)
+                self.assertTrue(field.get_wrap())
+                self.assertFalse(field.get_layout().is_ellipsized())
+                self.assertIn(label, copied.call_args.args[0])
+
     def test_long_pastimes_wrap_and_copy_in_the_fixed_window(self):
         w = self.window
         item = app.replace(w.current, service="Books",

@@ -12,11 +12,23 @@ class CareerTests(unittest.TestCase):
                 careers.secrets, "choice", side_effect=lambda choices: choices[-1]
             ) as pick:
                 selected = careers.career_for(age)
-                offered = pick.call_args.args[0]
-                self.assertCountEqual(offered, [job for job in careers._CAREERS
-                                                if job.minimum_age <= age])
-                self.assertIn(selected, offered)
-                self.assertIn("Fast food crew member", {job.profession for job in offered})
+                names, routes = (call.args[0] for call in pick.call_args_list)
+                eligible = [job for job in careers._CAREERS if job.minimum_age <= age]
+                self.assertCountEqual(names, {job.profession for job in eligible})
+                self.assertCountEqual(routes, [job for job in eligible if job.profession == names[-1]])
+                self.assertIn(selected, routes)
+                self.assertIn("Fast food crew member", names)
+
+    def test_training_options_open_at_their_own_age(self):
+        for age, expected in ((21, {21}), (22, {21, 22}), (24, {21, 22}), (25, {21, 22, 25})):
+            with self.subTest(age=age), patch.object(
+                careers.secrets, "choice", side_effect=lambda seq: (
+                    "Registered nurse" if isinstance(seq[0], str) else seq[-1]
+                )
+            ) as pick:
+                selected = careers.career_for(age)
+                self.assertEqual(selected.profession, "Registered nurse")
+                self.assertCountEqual([c.minimum_age for c in pick.call_args.args[0]], expected)
 
     def test_education_and_experience_floors(self):
         paths = {}
@@ -31,7 +43,16 @@ class CareerTests(unittest.TestCase):
                 for degree, floor in (("Bachelor", 22), ("Master", 24), ("Ph.D.", 29)):
                     if education.startswith(degree):
                         self.assertGreaterEqual(job.minimum_age, floor)
+        self.assertGreaterEqual(len({job.profession for job in careers._CAREERS}), 231)
+        self.assertGreaterEqual(len(paths), 460)
+        self.assertGreaterEqual(len({degree for _, degree in paths}), 285)
         for key, floor in (
+            (("Data scientist", "Bachelor’s degree in data science"), 22),
+            (("Data scientist", "Master’s degree in statistics"), 24),
+            (("School psychologist", "Education Specialist (Ed.S.) in school psychology"), 26),
+            (("School psychologist", "Ph.D. in school psychology"), 30),
+            (("Cardiologist", "Doctor of Medicine (M.D.)"), 33),
+            (("School principal", "Doctor of Education (Ed.D.)"), 34),
             (("Registered nurse", "Associate degree in nursing"), 21),
             (("Registered nurse", "Bachelor’s degree in nursing"), 22),
             (("Electrician", "High school diploma and apprenticeship"), 23),
@@ -53,29 +74,36 @@ class CareerTests(unittest.TestCase):
                   patch.object(profiles, "_pastimes", wraps=profiles._pastimes) as pastimes):
                 p = profiles.make_profile(birthday, today=today)
                 choose.assert_called_once_with(expected)
-                pastimes.assert_called_once_with(job.hobbies)
+                pastimes.assert_called_once_with(job.pairings)
                 self.assertEqual(p.profession, job.profession)
                 self.assertIn(p.education, job.education)
 
-    def test_every_work_hobby_has_a_companion_interest(self):
-        groups = {hobby: interests for hobbies, interests in profiles._THEMES for hobby in hobbies}
-        links = {hobby for job in careers._CAREERS for hobby in job.hobbies}
-        self.assertIn("Coding", links)
-        self.assertIn("Bread making", links)
-        with patch.object(profiles.secrets, "randbelow", return_value=0):
-            for hobby in links:
-                with self.subTest(hobby=hobby):
-                    hobbies, interests = profiles._pastimes((hobby,))
+    def test_every_career_has_multiple_matched_pastimes(self):
+        themes = {h: interests for hobbies, interests in profiles._THEMES for h in hobbies}
+        for job in careers._CAREERS:
+            self.assertGreaterEqual(len({h for h, _ in job.pairings}), 2, job.profession)
+            self.assertGreaterEqual(len({i for _, i in job.pairings}), 2, job.profession)
+            self.assertEqual(len(set(job.pairings)), len(job.pairings))
+            for hobby, interest in job.pairings:
+                with self.subTest(profession=job.profession, hobby=hobby, interest=interest):
+                    self.assertIn(interest, themes[hobby])
+                    hobbies, interests = profiles._pastimes(((hobby, interest),))
                     self.assertIn(hobby, hobbies)
-                    self.assertTrue(set(interests).intersection(groups[hobby]))
-                    self.assertGreaterEqual(len({groups[h] for h in hobbies}), 2)
+                    self.assertIn(interest, interests)
+                    self.assertEqual(len({themes[h] for h in hobbies}), len(hobbies))
+                    self.assertGreaterEqual(
+                        sum(bool(set(themes[h]).intersection(interests)) for h in hobbies), 2
+                    )
 
-    def test_pastimes_can_be_independent_of_profession(self):
-        themes = [group for group in profiles._THEMES if "Coding" not in group[0]]
-        with (patch.object(profiles.secrets, "randbelow", return_value=1),
-              patch.object(profiles._RNG, "sample", return_value=themes[:3])):
-            hobbies, _ = profiles._pastimes(("Coding",))
-            self.assertNotIn("Coding", hobbies)
+    def test_independent_themes_and_list_lengths(self):
+        for extra_hobby in (0, 1):
+            for extra_interest in (0, 1):
+                with patch.object(profiles.secrets, "randbelow", side_effect=[extra_hobby, extra_interest]):
+                    hobbies, interests = profiles._pastimes((("Coding", "Open source"),))
+                self.assertEqual(len(hobbies), 2 + extra_hobby)
+                self.assertEqual(len(interests), 2 + extra_interest)
+                self.assertIn("Coding", hobbies)
+                self.assertIn("Open source", interests)
 
     def test_doctor_title_requires_matching_profession_and_degree(self):
         for gender, ordinary in (("Woman", ("Ms.", "Mrs.")), ("Man", ("Mr.",))):

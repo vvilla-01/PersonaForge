@@ -143,7 +143,7 @@ class ProfileTests(unittest.TestCase):
         hobbies = [label for choices, _ in profiles._THEMES for label in choices]
         interests = [label for _, choices in profiles._THEMES for label in choices]
         for labels in hobbies, interests:
-            self.assertGreaterEqual(len(labels), 204)
+            self.assertGreaterEqual(len(labels), 228)
             for label in labels:
                 self.assertEqual(label, label.strip())
                 self.assertTrue(label.isprintable())

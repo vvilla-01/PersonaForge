@@ -1,6 +1,6 @@
 # Build PersonaForge
 
-[Signed release and verification](https://github.com/vvilla-01/PersonaForge/releases/tag/v1.3.3)
+[Signed release and verification](https://github.com/vvilla-01/PersonaForge/releases/tag/v1.3.4)
 
 Build and test as a regular user from the directory containing the Makefile.
 
@@ -8,7 +8,7 @@ Build and test as a regular user from the directory containing the Makefile.
 sudo dnf install rpm-build redhat-rpm-config gcc make libselinux-devel libseccomp-devel checkpolicy policycoreutils desktop-file-utils python3-pykeepass python3-gobject python3-cairo gtk4 libadwaita
 top="$PWD/rpmbuild"
 mkdir -p "$top/SOURCES"
-tar --transform='s,^,personaforge-1.3.3/,' -czf "$top/SOURCES/personaforge-1.3.3.tar.gz" README.md Makefile launcher.c plasma.c packaging personaforge resources selinux tests -C "$(test -f LICENSE && echo . || echo ..)" LICENSE
+tar --transform='s,^,personaforge-1.3.4/,' -czf "$top/SOURCES/personaforge-1.3.4.tar.gz" README.md Makefile launcher.c plasma.c packaging personaforge resources selinux tests -C "$(test -f LICENSE && echo . || echo ..)" LICENSE
 rpmbuild --define "_topdir $top" -bb packaging/personaforge.spec
 ```
 
@@ -49,7 +49,9 @@ The application combines individual name components from local lists. The birthp
 
 The `personaforge/names_*.py` modules include source links for the individual regions and notes on curation. The reference material retains its applicable terms. The code is released under the Unlicense.
 
-Career and education combinations draw on [BLS training assignments](https://www.bls.gov/emp/tables/education-and-training-by-occupation.htm). Each profile draws two or three hobbies and two or three interests from [34 themes](personaforge/pastimes.py). The catalog includes 204 hobbies and 204 interests. At least two interests relate to the selected hobbies. A profession can occasionally suggest one activity, such as bookbinding for a librarian. The other activities come from different themes. Each label also has short words that can appear in username suggestions. The program generates fictional combinations. It cannot verify credentials or the availability of usernames.
+The [career catalog](personaforge/careers.py) includes 231 professions and 285 education descriptions, with 460 possible combinations. Typical training paths draw on [U.S. Bureau of Labor Statistics guidance](https://www.bls.gov/emp/tables/education-and-training-by-occupation.htm). The minimum ages are estimates for fictional profiles that allow time for study and work experience. They do not establish licensing requirements. The generator chooses a profession available at the person’s age, then an eligible education path. For example, a school psychologist can hold a specialist degree at 26 or a Ph.D. at 30. The title Dr. requires a matching doctorate and profession.
+
+Each profile draws two or three hobbies and two or three interests from [38 themes](personaforge/pastimes.py) with 228 choices in each list. One pair relates to the profession, such as bookbinding and book design for a librarian. The other choices come from different themes, and at least two interests relate to the selected hobbies. Each label also has short words that can appear in username suggestions. PersonaForge cannot verify credentials or username availability.
 
 ## Postal codes
 
