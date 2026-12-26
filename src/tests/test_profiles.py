@@ -139,6 +139,21 @@ class ProfileTests(unittest.TestCase):
                     self.assertEqual(profiles._pronouns(gender), expected)
                     self.assertIn(expected, profiles.PRONOUNS)
 
+    def test_pastime_catalog_has_distinct_labels_and_username_words(self):
+        hobbies = [label for choices, _ in profiles._THEMES for label in choices]
+        interests = [label for _, choices in profiles._THEMES for label in choices]
+        for labels in hobbies, interests:
+            self.assertGreaterEqual(len(labels), 204)
+            for label in labels:
+                self.assertEqual(label, label.strip())
+                self.assertTrue(label.isprintable())
+                self.assertNotIn(",", label)
+        keys = [label.casefold() for label in hobbies + interests]
+        self.assertEqual(len(keys), len(set(keys)))
+        self.assertEqual(set(keys), set(handles._THEMES))
+        for activities, topics in profiles._THEMES:
+            self.assertTrue(activities and topics)
+
     def test_generated_fields(self):
         domestic = {(city, state) for city, state, _ in profiles._US}
         hobby_group = {h: i for i, (hobbies, _) in enumerate(profiles._THEMES) for h in hobbies}

@@ -1,6 +1,6 @@
 # Build PersonaForge
 
-[Signed release and verification](https://github.com/vvilla-01/PersonaForge/releases/tag/v1.3.2)
+[Signed release and verification](https://github.com/vvilla-01/PersonaForge/releases/tag/v1.3.3)
 
 Build and test as a regular user from the directory containing the Makefile.
 
@@ -8,7 +8,7 @@ Build and test as a regular user from the directory containing the Makefile.
 sudo dnf install rpm-build redhat-rpm-config gcc make libselinux-devel libseccomp-devel checkpolicy policycoreutils desktop-file-utils python3-pykeepass python3-gobject python3-cairo gtk4 libadwaita
 top="$PWD/rpmbuild"
 mkdir -p "$top/SOURCES"
-tar --transform='s,^,personaforge-1.3.2/,' -czf "$top/SOURCES/personaforge-1.3.2.tar.gz" README.md Makefile launcher.c plasma.c packaging personaforge resources selinux tests -C "$(test -f LICENSE && echo . || echo ..)" LICENSE
+tar --transform='s,^,personaforge-1.3.3/,' -czf "$top/SOURCES/personaforge-1.3.3.tar.gz" README.md Makefile launcher.c plasma.c packaging personaforge resources selinux tests -C "$(test -f LICENSE && echo . || echo ..)" LICENSE
 rpmbuild --define "_topdir $top" -bb packaging/personaforge.spec
 ```
 
@@ -49,13 +49,13 @@ The application combines individual name components from local lists. The birthp
 
 The `personaforge/names_*.py` modules include source links for the individual regions and notes on curation. The reference material retains its applicable terms. The code is released under the Unlicense.
 
-Career and education combinations draw on [BLS training assignments](https://www.bls.gov/emp/tables/education-and-training-by-occupation.htm). Some hobbies are chosen to relate to the profession. The program generates fictional combinations. It cannot verify credentials or the availability of usernames.
+Career and education combinations draw on [BLS training assignments](https://www.bls.gov/emp/tables/education-and-training-by-occupation.htm). Each profile draws two or three hobbies and two or three interests from [34 themes](personaforge/pastimes.py). The catalog includes 204 hobbies and 204 interests. At least two interests relate to the selected hobbies. A profession can occasionally suggest one activity, such as bookbinding for a librarian. The other activities come from different themes. Each label also has short words that can appear in username suggestions. The program generates fictional combinations. It cannot verify credentials or the availability of usernames.
 
 ## Postal codes
 
 Each new profile chooses a postal code for its U.S. residence and a local code or area for its birthplace. If both locations are the same city and state, they share one ZIP. The two values appear with the locations in the window, identity copy and KeePass notes. Saved and exported entries also have separate postal fields. Older records keep their previous details. The app does not infer a location from a username.
 
-A username can include the selected full postal code or a geographic telephone prefix. A place tag limits those choices to the named place. An ambiguous tag suppresses both options. Refreshing a username keeps the profile's postal values, including leading zeros. Hyphens in Brazilian CEPs are omitted in usernames. Canadian and UK postal codes keep their normal spacing in profiles, copies and KeePass fields. A username can end in the complete code without spaces, such as `M5V2T6` or `WC1H9AA`. Only codes matched to the selected birthplace are eligible. Older partial areas are excluded. A full postcode may identify a small area or building. Refresh the username to remove that clue. The generator can also choose unrelated digits or a birth year. Passwords are generated independently. All lookups run offline.
+A username can include the selected full postal code or a geographic telephone prefix. A place tag limits those choices to the named place. An ambiguous tag suppresses both options. Refreshing a username keeps the profile's postal values, including leading zeros. Hyphens in Brazilian CEPs are omitted in usernames. The birthplace keeps the uppercase Canadian or UK postcode with its usual space in the profile, clipboard copy and KeePass fields. A username can end in that code without spaces. Each letter can be uppercase or lowercase, as in `m5V2t6` or `wC1h9Aa`. Only codes matched to the selected birthplace are eligible. Older partial areas are excluded. A full postcode may identify a small area or building. Refresh the username to remove that clue. The generator can also choose unrelated digits or a birth year. Passwords are generated independently. All lookups run offline.
 
 ### Coverage and sources
 

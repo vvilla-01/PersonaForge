@@ -136,6 +136,22 @@ class LifetimeTests(unittest.TestCase):
         self.assertEqual([k.get_text() for k, _ in w.fields if k.get_visible()],
                          ["Lives in", "Born in", "Hobbies", "Interests"])
 
+    def test_long_pastimes_wrap_and_copy_in_the_fixed_window(self):
+        w = self.window
+        item = app.replace(w.current, service="Books",
+                           hobbies=("Miniature painting", "Wildlife tracking", "Community theater"),
+                           interests=("Mechanical design", "Native species", "Live shows"))
+        w._show(item)
+        self.settle()
+        self.assertEqual((w.get_width(), w.get_height()), (568, 652))
+        with patch.object(w.clip, "copy", return_value=True) as copied:
+            w._copy("Identity")
+            for (_, field), labels in zip(w.fields[-2:], (item.hobbies, item.interests), strict=True):
+                self.assertEqual(field.get_text(), ", ".join(labels))
+                self.assertTrue(field.get_wrap())
+                self.assertFalse(field.get_layout().is_ellipsized())
+                self.assertIn(field.get_text(), copied.call_args.args[0])
+
     def test_postal_codes_stay_visible_after_refresh_and_copy(self):
         w = self.window
         item = app.replace(w.current, service="Books", username="page_reader02116",
@@ -160,25 +176,27 @@ class LifetimeTests(unittest.TestCase):
 
     def test_full_birth_postcodes_survive_refresh_and_identity_copy(self):
         w = self.window
-        for city, region, country, code in (("Toronto", "Ontario", "Canada", "M5V 2T6"),
-                                             ("London", "England", "United Kingdom", "WC1H 9AA")):
+        for city, region, country, code, mixed in (
+                ("Toronto", "Ontario", "Canada", "M5V 2T6", "m5V2t6"),
+                ("London", "England", "United Kingdom", "WC1H 9AA", "wC1h9Aa")):
             item = app.replace(w.current, service="Books", birth_city=city, birth_state=region,
                                birth_country=country, birth_zip=code, username="zoe.draws1984")
             w._show(item)
             compact = code.replace(" ", "")
             with (patch("personaforge.handles._words", return_value=("anna", "reads")),
                   patch("personaforge.handles.secrets.randbelow", side_effect=(78, 74, 1, 1)),
+                  patch("personaforge.handles.secrets.randbits", side_effect=(1, 0, 1, 0, 1)),
                   patch("personaforge.handles.secrets.choice",
                         side_effect=lambda values: compact if compact in values else values[0])):
                 w._refresh("username")
-            self.assertEqual(w.username.get_text(), "annareads" + compact)
+            self.assertEqual(w.username.get_text(), "annareads" + mixed)
             expected = f"{city}, {region} {code}, {country}"
             self.assertEqual(w.fields[1][1].get_text(), expected)
             self.assertEqual(w.current.birth_zip, code)
             with patch.object(w.clip, "copy", return_value=True) as copied:
                 w._copy("Identity")
                 self.assertIn(expected, copied.call_args.args[0])
-                self.assertIn("annareads" + compact, copied.call_args.args[0])
+                self.assertIn("annareads" + mixed, copied.call_args.args[0])
                 self.assertNotIn(item.password, copied.call_args.args[0])
 
     def test_draft_name_menu(self):

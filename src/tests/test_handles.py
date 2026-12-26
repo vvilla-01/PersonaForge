@@ -170,7 +170,7 @@ class HandleTests(unittest.TestCase):
                       patch.object(handles.secrets, "randbelow", side_effect=(78, 74, 1, 1, 78, 85, 1, 1)),
                       patch.object(handles.secrets, "choice", side_effect=choose)):
                     username = handles.username(item, self.birthday)
-                self.assertEqual(username, "annareads" + compact)
+                self.assertEqual(username.lower(), "annareads" + compact.lower())
                 self.assertEqual(item.birth_zip, code)
                 self.assertIn(code, item.summary())
                 # Reject the old stem and then the old suffix, even if it ends in letters.
@@ -178,8 +178,29 @@ class HandleTests(unittest.TestCase):
                         ("anna", "reads"), ("anna", "clark"), ("lee", "draws"))),
                       patch.object(handles.secrets, "randbelow", side_effect=(78, 78, 74, 78, 17, 1, 1)),
                       patch.object(handles.secrets, "choice", side_effect=choose)):
-                    reroll = handles.username(replace(item, username=username), self.birthday)
+                    reroll = handles.username(replace(item, username=username.lower()), self.birthday)
                 self.assertEqual(reroll, "lee_draws1984")
+
+    def test_postcode_case_is_randomized_per_letter_only_in_the_username(self):
+        for city, region, country, code, mixed in (
+                ("Toronto", "Ontario", "Canada", "M5V 2T6", "m5V2t6"),
+                ("London", "England", "United Kingdom", "WC1H 9AA", "wC1h9Aa")):
+            item = replace(self.profile, birth_city=city, birth_state=region,
+                           birth_country=country, birth_zip=code, residence_zip="33301")
+            compact = code.replace(" ", "")
+            for expected in (mixed, compact.lower(), compact):
+                bits = [int(c.islower()) for c in expected if c.isalpha()]
+                with (self.subTest(code=code, expected=expected),
+                      patch.object(handles, "_words", return_value=("anna", "reads")),
+                      patch.object(handles.secrets, "randbelow", side_effect=(78, 74, 1, 1)),
+                      patch.object(handles.secrets, "choice",
+                                   side_effect=lambda values: compact if compact in values else values[0]),
+                      patch.object(handles.secrets, "randbits", side_effect=bits) as draw):
+                    self.assertEqual(handles.username(item, self.birthday), "annareads" + expected)
+                    self.assertEqual(draw.call_count, len(bits))
+                    self.assertEqual(item.birth_zip, code)
+                    self.assertEqual(handles.local_codes(city, region, country, code, postal=True),
+                                     (compact,))
 
     def test_suffix_classes(self):
         with (patch.object(handles, "_random_digits", return_value="6351"),

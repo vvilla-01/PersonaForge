@@ -9,6 +9,7 @@ from itertools import accumulate
 
 from .careers import career_for, name_parts
 from .naming import LOCAL_NAME_POOLS, name_for
+from .pastimes import THEMES as _THEMES
 from .postal_abroad import random_birthplace, random_postal_code
 from .zip_codes import cities, weight, zip_codes
 
@@ -163,38 +164,6 @@ def _origin(home: tuple[str, str, int]) -> tuple[str, str, str]:
     return city, state, "United States"
 
 
-# Sample different themes for variety. Each profile gets at least two interests
-# related to its hobbies, with room for an unrelated interest or activity.
-_THEMES = (
-    (("Hiking", "Camping", "Backpacking", "Trail running"),
-     ("National parks", "Mountains", "Trail maps", "Geology")),
-    (("Birding", "Gardening", "Nature walks", "Beekeeping"),
-     ("Wildlife", "Trees", "Botany", "Pollinators")),
-    (("Kayaking", "Fishing", "Swimming", "Canoeing"),
-     ("Marine life", "Rivers", "Lakes", "Boats")),
-    (("Cooking", "Baking", "Grilling", "Bread making", "Pickling"),
-     ("Food history", "Local markets", "Coffee", "World cuisines")),
-    (("Knitting", "Sewing", "Weaving", "Quilting", "Crochet"),
-     ("Textiles", "Fashion", "Folk art", "Vintage clothing")),
-    (("Woodworking", "Pottery", "Furniture repair", "Model building"),
-     ("Architecture", "Furniture design", "Ceramics", "Craftsmanship")),
-    (("Sketching", "Photography", "Painting", "Printmaking"),
-     ("Street art", "Illustration", "Art history", "Graphic design")),
-    (("Guitar", "Piano", "Singing", "Drumming", "Songwriting"),
-     ("Jazz", "Vinyl records", "Live music", "Folk music", "Rock music")),
-    (("Running", "Cycling", "Climbing", "Tennis", "Playing soccer"),
-     ("Baseball", "Basketball", "Track and field", "Sports history")),
-    (("Reading", "Journaling", "Creative writing", "Book clubs"),
-     ("Poetry", "Fantasy", "Mystery novels", "Science fiction")),
-    (("Gaming", "Chess", "Board games", "Crosswords", "Sudoku"),
-     ("Indie games", "Game design", "Strategy games", "Puzzles")),
-    (("Stargazing", "Tinkering", "Coding", "Building PCs"),
-     ("Astronomy", "Spaceflight", "Robotics", "Electronics")),
-    (("Traveling", "Museum visits", "Walking tours", "Language study"),
-     ("Ancient history", "Geography", "Archaeology", "Local history")),
-    (("Film clubs", "Video editing", "Animation", "Acting"),
-     ("Documentaries", "Classic films", "Movie scores", "Theater")),
-)
 _RNG = secrets.SystemRandom()
 
 

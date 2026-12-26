@@ -6,6 +6,7 @@ from datetime import date
 from typing import TYPE_CHECKING
 
 from .area_codes import area_codes
+from .pastimes import HANDLE_WORDS as _THEMES
 from .postal_abroad import local_codes
 from .profiles import Profile, place_token
 from .zip_codes import zip_codes
@@ -35,51 +36,6 @@ _SHORT = {
     "samuel": "sam", "stephanie": "steph", "steven": "steve",
     "susan": "sue", "thomas": "tom", "timothy": "tim",
     "victoria": "vic tori", "william": "will bill", "zachary": "zach",
-}
-# Each word can follow a name or initials, e.g. "maya.draws", "ajvinyl".
-_THEMES = {
-    "hiking": "hikes trails", "camping": "camps outdoors", "backpacking": "treks",
-    "trail running": "trails runs", "national parks": "parks", "mountains": "peaks",
-    "trail maps": "trails maps", "geology": "rocks",
-    "birding": "birds birding", "gardening": "grows gardens", "nature walks": "walks",
-    "beekeeping": "bees honey", "wildlife": "wildlife", "trees": "trees",
-    "botany": "plants", "pollinators": "bees",
-    "kayaking": "paddles", "fishing": "fishing", "swimming": "swims", "canoeing": "canoe",
-    "marine life": "ocean", "rivers": "river", "lakes": "lakes", "boats": "boats",
-    "cooking": "cooks eats", "baking": "bakes", "grilling": "grills bbq",
-    "bread making": "bread bakes", "pickling": "pickles", "food history": "foodie",
-    "local markets": "markets", "coffee": "coffee brews", "world cuisines": "eats foodie",
-    "knitting": "knits", "sewing": "sews", "weaving": "weaves", "quilting": "quilts",
-    "crochet": "crochet yarn", "textiles": "threads", "fashion": "style",
-    "folk art": "folkart", "vintage clothing": "vintage",
-    "woodworking": "woodworks", "pottery": "clay pottery", "furniture repair": "fixes",
-    "model building": "builds models", "architecture": "arch", "furniture design": "design",
-    "ceramics": "clay ceramics", "craftsmanship": "crafts",
-    "sketching": "sketches draws", "photography": "frames photos", "painting": "paints",
-    "printmaking": "prints", "street art": "murals", "illustration": "draws",
-    "art history": "gallery", "graphic design": "designs studio",
-    "guitar": "guitar riffs", "piano": "keys piano", "singing": "sings vocals",
-    "drumming": "drums beats", "songwriting": "songs lyrics", "jazz": "jazz",
-    "vinyl records": "vinyl", "live music": "gigs music", "folk music": "folk",
-    "rock music": "rocks",
-    "running": "runs miles", "cycling": "rides bikes", "climbing": "climbs",
-    "tennis": "tennis", "playing soccer": "soccer", "baseball": "baseball",
-    "basketball": "hoops", "track and field": "track", "sports history": "sports",
-    "reading": "reads books", "journaling": "notes journal", "creative writing": "writes",
-    "book clubs": "books reads", "poetry": "writes poems", "fantasy": "fantasy",
-    "mystery novels": "mysteries", "science fiction": "scifi",
-    "gaming": "plays games", "chess": "chess", "board games": "dice games",
-    "crosswords": "crosswords", "sudoku": "sudoku", "indie games": "indie games",
-    "game design": "gamedev", "strategy games": "strategy", "puzzles": "puzzles",
-    "stargazing": "stars", "tinkering": "makes tinkers", "coding": "codes dev",
-    "building pcs": "builds tech", "astronomy": "astro stars", "spaceflight": "space orbit",
-    "robotics": "robots", "electronics": "tech circuits",
-    "traveling": "travels roams", "museum visits": "museums", "walking tours": "walks",
-    "language study": "languages", "ancient history": "history", "geography": "maps",
-    "archaeology": "relics", "local history": "history",
-    "film clubs": "films cinema", "video editing": "edits video", "animation": "animates",
-    "acting": "acts stage", "documentaries": "docs", "classic films": "cinema movies",
-    "movie scores": "scores", "theater": "stage theater",
 }
 # Paired sets keep aliases coherent even when a handle uses no biographical data.
 _ALIASES = (
@@ -277,6 +233,10 @@ def username(profile: Profile | Identity, birthday: date) -> str:
         stem = separator.join(words)
         if not separator and secrets.randbelow(7) == 0:
             stem += "_"
-        handle = stem + suffix
-        if 9 <= len(handle) <= 20:
-            return handle
+        if 9 <= len(stem) + len(suffix) <= 20:
+            # Style only the final username. Keep the matched postcode
+            # canonical for lookups and case-insensitive refresh checks.
+            if not suffix.isdigit():
+                suffix = "".join(c.lower() if c.isalpha() and secrets.randbits(1) else c
+                                 for c in suffix)
+            return stem + suffix

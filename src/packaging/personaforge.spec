@@ -1,5 +1,5 @@
 Name:           personaforge
-Version:        1.3.2
+Version:        1.3.3
 Release:        1%{?dist}
 Summary:        Local identity and password generator with encrypted KeePass export
 # The code is Unlicense. Reference data credits are in README.md.
@@ -57,6 +57,11 @@ fi
 %{_datadir}/selinux/packages/targeted/personaforge.pp
 
 %changelog
+* Sat Dec 26 2026 PersonaForge - 1.3.3-1
+- Expand to 204 hobbies and 204 interests with related username and career choices
+- Randomize letter case in Canadian and UK postcode suffixes in usernames
+- Preserve the original postal fields and existing saved usernames
+
 * Sat Dec 26 2026 PersonaForge - 1.3.2-1
 - Include full Canadian and UK postal codes without spaces in username suggestions
 - Recognize alphanumeric postal suffixes when refreshing usernames
