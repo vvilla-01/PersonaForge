@@ -6,8 +6,8 @@
     <img alt="PersonaForge for Fedora 44 and 45 showing the same fictional profile in light and dark mode, split diagonally" src=".github/example-light.webp" width="780">
   </picture>
   <br><br>
-  <a href="https://github.com/vvilla-01/PersonaForge/releases/download/v1.3.7/PersonaForge-1.3.7-signed.tar.gz"><img alt="Download the signed release" src=".github/download.png" width="146"></a>
-  <a href="https://github.com/vvilla-01/PersonaForge/releases/tag/v1.3.7"><picture>
+  <a href="https://github.com/vvilla-01/PersonaForge/releases/download/v1.3.8/PersonaForge-1.3.8-signed.tar.gz"><img alt="Download the signed release" src=".github/download.png" width="146"></a>
+  <a href="https://github.com/vvilla-01/PersonaForge/releases/tag/v1.3.8"><picture>
     <source media="(prefers-color-scheme: dark)" srcset=".github/verify-dark.png">
     <img alt="Verify" src=".github/verify-light.png" width="102">
   </picture></a>

@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from .area_codes import area_codes
 from .careers import HANDLE_WORDS as _PROFESSIONS, SUFFIXES, prefixes
 from .pastimes import HANDLE_WORDS as _THEMES
+from .phrases import Combination, choose
 from .postal_abroad import local_codes
 from .profiles import PRONOUNS, Profile, place_token
 from .studies import HANDLE_WORDS as _EDUCATION, StudyWords
@@ -86,6 +87,12 @@ def _handle_names(p: Profile | Identity) -> tuple[str, str, str]:
     return _letters(p.first), _letters(p.middle), _letters(surname)
 
 
+def _nickname(first: str) -> str:
+    if first in _SHORT and secrets.randbelow(2):
+        return secrets.choice(_SHORT[first].split())
+    return first
+
+
 def _study_options(study: StudyWords) -> tuple[str, ...]:
     # Prefer subjects when present. Never infer a major from the job.
     return study.field if study.field and secrets.randbelow(3) else study.level
@@ -125,6 +132,58 @@ def _name_marker(p: Profile | Identity, *, prefix: bool) -> str:
     return _letters(p.suffix) if p.suffix in SUFFIXES else ""
 
 
+def _known_birthplace(p: Profile | Identity) -> bool:
+    if p.birth_country == "United States":
+        return bool(zip_codes(p.birth_city, p.birth_state))
+    return bool(local_codes(p.birth_city, p.birth_state, p.birth_country,
+                            p.birth_zip, postal=False))
+
+
+def _combined(p: Profile | Identity) -> Combination | None:
+    first, middle, last = _handle_names(p)
+    if not first or not middle or not last:
+        return None
+    home = place_token(p.city, p.state) if zip_codes(p.city, p.state) else ""
+    birth = place_token(p.birth_city, p.birth_state) if _known_birthplace(p) else ""
+    initials = secrets.choice((first[0] + last[0], first[0] + middle[0] + last[0]))
+    return choose(p, _nickname(first), last, initials,
+                  _name_marker(p, prefix=True), _name_marker(p, prefix=False),
+                  home if home != "town" else "", birth if birth != "town" else "")
+
+
+def _capitalize(phrase: Combination) -> tuple[str, ...]:
+    words = [word.capitalize() for word in phrase.words]
+    if phrase.kind == "suffix" and phrase.words[1] in ("ii", "iii", "iv"):
+        words[1] = words[1].upper()
+    if phrase.kind in ("interests", "by", "with"):
+        words[-1] = words[-1].upper()
+    if phrase.kind == "study" and len(words[1]) <= 3:
+        words[1] = words[1].upper()
+    return tuple(words)
+
+
+def _phrase_handle(phrase: Combination, year: int, old_suffix: str) -> str:
+    """Keep the break between phrases. Never clip a word to fit a number."""
+    words, split = phrase.words, phrase.split
+    size = sum(map(len, words))
+    if size >= 12 and (size == 19 or secrets.randbelow(2)):
+        ending = ""
+        separator = secrets.choice(("_", "."))
+    else:
+        # Keep the trailing name or initials legible after two longer words.
+        signed = phrase.kind in ("interests", "route")
+        limit = 15 if signed else 16
+        ending = f"{year % 100:02d}" if size > limit or secrets.randbelow(2) else _random_digits()
+        if ending == old_suffix:
+            return ""
+        room = 20 - size - len(ending)
+        separators = ("_", ".") if signed else ("", "", "_", ".")
+        separator = secrets.choice(separators) if room else ""
+        if secrets.randbelow(4) == 0:
+            words = _capitalize(phrase)
+    return "".join(words[:split]) + separator + "".join(words[split:]) + ending
+
+
 def _profile_word(p: Profile | Identity, style: int, birthday: date | None) -> str:
     if style == 50 and p.gender in _GENDER_WORDS:
         return secrets.choice(_GENDER_WORDS[p.gender])
@@ -132,14 +191,8 @@ def _profile_word(p: Profile | Identity, style: int, birthday: date | None) -> s
         return _PRONOUN_WORDS.get(p.pronouns, "")
     if style in _HOME_REGION and zip_codes(p.city, p.state):
         return _region_token(p.state)
-    if style in _BIRTH_REGION:
-        if p.birth_country == "United States":
-            known = bool(zip_codes(p.birth_city, p.birth_state))
-        else:
-            known = bool(local_codes(p.birth_city, p.birth_state, p.birth_country,
-                                     p.birth_zip, postal=False))
-        if known:
-            return _region_token(p.birth_state)
+    if style in _BIRTH_REGION and _known_birthplace(p):
+        return _region_token(p.birth_state)
     if style == _BIRTH_COUNTRY:
         return _COUNTRY_WORDS.get(p.birth_country, "")
     if style in (57, 58) and birthday:
@@ -151,9 +204,7 @@ def _words(p: Profile | Identity, style: int, birthday: date | None = None) -> t
     first, middle, last = _handle_names(p)
     if not first or not middle or not last:
         return _alias()
-    name = first
-    if first in _SHORT and secrets.randbelow(2):
-        name = secrets.choice(_SHORT[first].split())
+    name = _nickname(first)
     initials = first[0] + middle[0] + last[0]
     pair = first[0] + last[0]
     options = ()
@@ -335,7 +386,14 @@ def username(profile: Profile | Identity, birthday: date) -> str:
     old_suffix = previous[len(old_stem):].casefold()
     old_letters = _letters(old_stem)
     while True:
-        style = secrets.randbelow(120)
+        style = secrets.randbelow(160)
+        if style >= 120:
+            phrase = _combined(profile)
+            if phrase and "".join(phrase.words) != old_letters:
+                handle = _phrase_handle(phrase, birthday.year, old_suffix)
+                if handle:
+                    return handle
+            continue
         if style >= 100:
             # Four of the number-free draws try the selected title or suffix.
             # Missing or short names retain the other number-free styles.

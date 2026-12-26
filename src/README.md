@@ -1,6 +1,6 @@
 # Build PersonaForge
 
-[Signed release and verification](https://github.com/vvilla-01/PersonaForge/releases/tag/v1.3.7)
+[Signed release and verification](https://github.com/vvilla-01/PersonaForge/releases/tag/v1.3.8)
 
 Build and test as a regular user from the directory containing the Makefile.
 
@@ -8,7 +8,7 @@ Build and test as a regular user from the directory containing the Makefile.
 sudo dnf install rpm-build redhat-rpm-config gcc make libselinux-devel libseccomp-devel checkpolicy policycoreutils desktop-file-utils python3-pykeepass python3-gobject python3-cairo gtk4 libadwaita
 top="$PWD/rpmbuild"
 mkdir -p "$top/SOURCES"
-tar --transform='s,^,personaforge-1.3.7/,' -czf "$top/SOURCES/personaforge-1.3.7.tar.gz" README.md Makefile launcher.c plasma.c packaging personaforge resources selinux tests -C "$(test -f LICENSE && echo . || echo ..)" LICENSE
+tar --transform='s,^,personaforge-1.3.8/,' -czf "$top/SOURCES/personaforge-1.3.8.tar.gz" README.md Makefile launcher.c plasma.c packaging personaforge resources selinux tests -C "$(test -f LICENSE && echo . || echo ..)" LICENSE
 rpmbuild --define "_topdir $top" -bb packaging/personaforge.spec
 ```
 
@@ -56,6 +56,12 @@ Each profile draws two or three hobbies and two or three interests from [38 them
 New and refreshed usernames can also draw directly from the selected profession. Each profession has three short words, such as `baker`, `bakes` and `dough` for a baker. These can appear alongside a name or initials, with or without a number. Only exact catalog matches supply job words. A missing or unfamiliar title is never copied into the username. Refresh the suggestion to omit a job clue.
 
 A username can also include a word from the profile’s [education level or field of study](personaforge/studies.py). For example, a master’s degree in computer science can suggest `masters` or `compsci`. The app uses the exact education label, independently of the profession. All 285 labels supply a level or training word. The 277 that specify a subject also supply field words. Missing or unfamiliar education labels are skipped. A username may reveal education details, so refresh it before saving if you want to omit them.
+
+## Username suggestions
+
+Some suggestions [combine details](personaforge/phrases.py). For example, a reader interested in science fiction could get `mia.readsscifi`. A teacher who hikes might get `thehiking_teacher`. Other patterns pair an activity with a city, credit a creator by name or join two interests with initials. The generator also keeps simpler names and unrelated aliases in rotation. It never checks a website for availability.
+
+A combination can reveal several details at once, including both birthplace and residence. Refresh the draft username if you prefer a different suggestion. Updates leave saved usernames unchanged.
 
 ## Postal codes
 
